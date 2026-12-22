@@ -1,0 +1,109 @@
+package klism.dev.soulsnatchengine;
+
+import java.time.Duration;
+import java.util.List;
+import java.util.Locale;
+import java.util.function.Supplier;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.TextDecoration;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.command.Command;
+import org.bukkit.command.CommandSender;
+import org.bukkit.command.TabExecutor;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.Player;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.persistence.PersistentDataType;
+
+import static net.kyori.adventure.text.Component.text;
+import static net.kyori.adventure.text.format.NamedTextColor.*;
+
+final class Kits implements TabExecutor {
+    private record Kit(String name, NamespacedKey key, Duration cooldown,
+                       Supplier<ItemStack[]> items, int xp) {
+        long remaining(Player player, long now) {
+            return player.getPersistentDataContainer().getOrDefault(key, PersistentDataType.LONG, 0L) - now;
+        }
+    }
+
+    private final List<Kit> kits;
+
+    Kits(SoulsnatchEngine plugin) {
+        kits = List.of(
+                new Kit("Lock", new NamespacedKey(plugin, "kit_lock"), Duration.ofHours(120),
+                        () -> new ItemStack[]{ItemStack.of(Material.BARREL),
+                                ItemStack.of(Material.WITHER_SKELETON_SKULL)}, 0),
+                new Kit("Grind", new NamespacedKey(plugin, "kit_grind"), Duration.ofHours(1),
+                        Kits::grind, 18_020));
+    }
+
+    void reset(Player player) {
+        for (Kit kit : kits) player.getPersistentDataContainer().remove(kit.key());
+    }
+
+    private static ItemStack[] grind() {
+        ItemStack sword = ItemStack.of(Material.DIAMOND_SWORD);
+        sword.addUnsafeEnchantment(Enchantment.LOOTING, 5);
+        sword.addEnchantment(Enchantment.SWEEPING_EDGE, 3);
+        ItemStack pick = ItemStack.of(Material.DIAMOND_PICKAXE);
+        pick.addEnchantment(Enchantment.FORTUNE, 3);
+        ItemStack axe = ItemStack.of(Material.GOLDEN_AXE);
+        for (ItemStack tool : List.of(pick, axe)) {
+            tool.addEnchantment(Enchantment.EFFICIENCY, 5);
+            tool.addEnchantment(Enchantment.UNBREAKING, 3);
+        }
+        return new ItemStack[]{sword, pick, axe};
+    }
+
+    @Override
+    public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage("Only players can use kits.");
+            return true;
+        }
+        long now = System.currentTimeMillis();
+        if (args.length == 0) {
+            Component list = text("Kits: ");
+            for (int i = 0; i < kits.size(); i++) {
+                Kit kit = kits.get(i);
+                if (i > 0) list = list.append(text(", "));
+                list = list.append(text(kit.name()).decoration(TextDecoration.STRIKETHROUGH,
+                        kit.remaining(player, now) > 0));
+            }
+            player.sendMessage(list);
+            return true;
+        }
+        if (args.length != 1) return false;
+        for (Kit kit : kits) {
+            if (!kit.name().equalsIgnoreCase(args[0])) continue;
+            long remaining = kit.remaining(player, now);
+            if (remaining > 0) {
+                long seconds = Math.ceilDiv(remaining, 1000L);
+                player.sendMessage(text("%s will be ready in %dh %02dm %02ds.".formatted(
+                        kit.name(), seconds / 3600, seconds / 60 % 60, seconds % 60), RED));
+                return true;
+            }
+            ItemStack[] items = kit.items().get();
+            player.getPersistentDataContainer().set(kit.key(), PersistentDataType.LONG,
+                    now + kit.cooldown().toMillis());
+            var overflow = player.getInventory().addItem(items);
+            for (ItemStack item : overflow.values()) {
+                player.getWorld().dropItem(player.getLocation(), item);
+            }
+            if (kit.xp() > 0) player.giveExp(kit.xp(), false);
+            player.sendMessage(text("Claimed " + kit.name() + " kit.", GREEN));
+            if (!overflow.isEmpty()) player.sendMessage(text("Extra items dropped at your feet.", YELLOW));
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
+        if (args.length != 1) return List.of();
+        String prefix = args[0].toLowerCase(Locale.ROOT);
+        return kits.stream().map(kit -> kit.name().toLowerCase(Locale.ROOT))
+                .filter(name -> name.startsWith(prefix)).toList();
+    }
+}

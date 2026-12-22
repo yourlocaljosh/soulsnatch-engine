@@ -11,18 +11,23 @@ public final class SoulsnatchEngine extends JavaPlugin {
         } catch (Exception error) {
             throw new IllegalStateException("Cannot open soul database", error);
         }
-        Souls souls = new Souls(store);
+        Kits kits = new Kits(this);
+        Souls souls = new Souls(store, kits);
         bodies = new LogoutBodies(this, souls);
-        CombatTags tags = new CombatTags(souls, bodies);
+        protection = new RespawnProtection(bodies, souls);
+        getServer().getPluginManager().registerEvents(protection, this);
+        CombatTags tags = new CombatTags(souls, bodies, protection);
         souls.start(tags);
         DeathBook book = new DeathBook(this, store);
         getServer().getPluginManager().registerEvents(book, this);
         getServer().getPluginManager().registerEvents(souls, this);
         getCommand("bookofdeath").setExecutor(book);
-        for (String name : java.util.List.of("touls", "logtouls", "soulstats")) {
+        getCommand("kit").setExecutor(kits);
+        for (String name : java.util.List.of("touls", "bouls", "logtouls", "soulstats",
+                "modifysouls", "resetkitcooldown")) {
             getCommand(name).setExecutor(souls);
         }
-        getServer().getScheduler().runTaskTimer(this, souls::regenerate, 20, 20);
+        getServer().getScheduler().runTaskTimer(this, souls::checkpointProtection, 600, 600);
         getServer().getPluginManager().registerEvents(tags, this);
         getServer().getPluginManager().registerEvents(bodies, this);
         getServer().getScheduler().runTaskTimer(this, () -> {
@@ -33,6 +38,7 @@ public final class SoulsnatchEngine extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (protection != null) protection.close();
         if (bodies != null) bodies.close();
         if (store != null) {
             try {
@@ -45,4 +51,5 @@ public final class SoulsnatchEngine extends JavaPlugin {
 
     private LogoutBodies bodies;
     private SoulStore store;
+    private RespawnProtection protection;
 }

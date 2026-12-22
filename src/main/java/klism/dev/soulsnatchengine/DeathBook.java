@@ -1,5 +1,9 @@
 package klism.dev.soulsnatchengine;
 
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.List;
 import net.kyori.adventure.text.Component;
@@ -18,6 +22,8 @@ import static net.kyori.adventure.text.Component.text;
 import static net.kyori.adventure.text.format.NamedTextColor.*;
 
 final class DeathBook implements CommandExecutor, Listener {
+    private static final DateTimeFormatter DATE = DateTimeFormatter
+            .ofPattern("MMMM d HH:mm 'ET'", Locale.US).withZone(ZoneId.of("America/New_York"));
     private final SoulsnatchEngine plugin;
     private final SoulStore store;
 
@@ -53,7 +59,8 @@ final class DeathBook implements CommandExecutor, Listener {
             SoulStore.Kill kill = entries.get(i);
             List<Component> lore = new ArrayList<>();
             lore.add(text("Killer: " + kill.killer(), WHITE));
-            lore.add(text("Souls lost: " + kill.loss(), AQUA));
+            lore.add(text(kill.killedAt() == 0 ? "Date unknown" : DATE.format(Instant.ofEpochMilli(kill.killedAt())), GRAY));
+            lore.add(text("Souls lost: " + kill.loss(), DARK_AQUA));
             if (kill.snatch()) lore.add(Souls.SNATCH);
             ItemStack skull = ItemStack.of(Material.SKELETON_SKULL);
             skull.editMeta(meta -> {
@@ -69,7 +76,7 @@ final class DeathBook implements CommandExecutor, Listener {
 
     private ItemStack arrow(String name) {
         ItemStack item = ItemStack.of(Material.ARROW);
-        item.editMeta(meta -> meta.itemName(text(name, AQUA)));
+        item.editMeta(meta -> meta.itemName(text(name, DARK_AQUA)));
         return item;
     }
 

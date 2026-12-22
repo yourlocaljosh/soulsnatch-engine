@@ -19,10 +19,13 @@ final class CombatTags implements Listener {
     private final Map<UUID, Integer> remaining = new HashMap<>();
     private final Map<UUID, UUID> attackers = new HashMap<>();
     private final Map<UUID, Integer> exiting = new HashMap<>();
+    private final Map<UUID, Integer> durations = new HashMap<>();
+    private final RespawnProtection protection;
     private final Souls souls;
     private final LogoutBodies bodies;
 
-    CombatTags(Souls souls, LogoutBodies bodies) {
+    CombatTags(Souls souls, LogoutBodies bodies, RespawnProtection protection) {
+        this.protection = protection;
         this.souls = souls;
         this.bodies = bodies;
     }
@@ -41,22 +44,34 @@ final class CombatTags implements Listener {
     void tag(Player player, int seconds) {
         UUID id = player.getUniqueId();
         exiting.remove(id);
+        if (seconds * 20 >= remaining.getOrDefault(id, 0)) durations.put(id, seconds * 20);
         if (remaining.put(id, Math.max(seconds * 20, remaining.getOrDefault(id, 0))) == null) {
             player.sendMessage(Component.text("You have entered combat - " + seconds + "s", NamedTextColor.RED));
         }
         show(player);
     }
 
+    static String clock(int seconds) {
+        return "%02d:%02d".formatted(seconds / 60, seconds % 60);
+    }
+
     void show(Player player) {
         UUID id = player.getUniqueId();
         int ticks = remaining.getOrDefault(id, 0);
-        Component bar = Component.text("Souls: " + souls.balance(id), NamedTextColor.AQUA);
+        Component divider = Component.text(" | ", NamedTextColor.WHITE);
+        Component bar = Component.empty();
+        int regen = souls.regenSeconds(id);
+        if (regen > 0) {
+            bar = bar.append(Component.text("Regenerating " + clock(regen), NamedTextColor.DARK_AQUA))
+                    .append(divider);
+        }
+        bar = bar.append(Component.text(souls.balance(id), NamedTextColor.DARK_AQUA));
         if (ticks > 0 || exiting.containsKey(id)) {
-            bar = bar.append(Component.text(" | ", NamedTextColor.WHITE)).append(ticks > 0
+            bar = bar.append(divider).append(ticks > 0
                     ? Component.text("IN COMBAT - " + ((ticks + 19) / 20) + "s", NamedTextColor.RED)
                     : Component.text("OUT OF COMBAT", NamedTextColor.GREEN));
         }
-        player.sendActionBar(bar);
+        player.sendActionBar(protection.status(player, bar, divider));
     }
 
     private int pulse;
@@ -65,6 +80,8 @@ final class CombatTags implements Listener {
         pulse++;
         for (Player player : Bukkit.getOnlinePlayers()) {
             UUID id = player.getUniqueId();
+            souls.tickProtection(id);
+            if (pulse % 2 == 0) protection.follow(player);
             boolean refresh = pulse % 10 == 0;
             if (exiting.containsKey(id) && exiting.merge(id, -1, Integer::sum) == 0) {
                 exiting.remove(id);
@@ -85,6 +102,7 @@ final class CombatTags implements Listener {
 
     private UUID clear(UUID id) {
         remaining.remove(id);
+        durations.remove(id);
         exiting.remove(id);
         return attackers.remove(id);
     }
@@ -104,10 +122,11 @@ final class CombatTags implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void quit(PlayerQuitEvent event) {
         Player player = event.getPlayer();
-        boolean tagged = remaining.containsKey(player.getUniqueId());
+        int ticks = remaining.getOrDefault(player.getUniqueId(), 0);
+        int duration = durations.getOrDefault(player.getUniqueId(), SECONDS * 20);
         UUID last = clear(player.getUniqueId());
-        if (tagged && !player.isDead() && !Bukkit.isStopping()) {
-            bodies.spawn(player, last);
+        if (ticks > 0 && !player.isDead() && !Bukkit.isStopping()) {
+            bodies.spawn(player, last, ticks, duration);
         }
     }
 }

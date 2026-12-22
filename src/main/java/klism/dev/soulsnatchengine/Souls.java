@@ -26,20 +26,23 @@ import static net.kyori.adventure.text.format.NamedTextColor.*;
 final class Souls implements Listener, CommandExecutor {
     static final Component SNATCH = text("SOULSNATCH!", DARK_PURPLE, TextDecoration.BOLD);
     private final SoulStore store;
+    private final Kits kits;
     private final Scoreboard board = Bukkit.getScoreboardManager().getNewScoreboard();
-    private final Objective sidebar = board.registerNewObjective("touls", Criteria.DUMMY, text("TOULS", AQUA));
+    private final Objective sidebar = board.registerNewObjective("touls", Criteria.DUMMY, text("TOULS", DARK_AQUA, TextDecoration.BOLD));
+    private final Objective below = board.registerNewObjective("souls", Criteria.DUMMY, Component.empty());
     private List<Account> ranks = List.of();
     private CombatTags tags;
 
-    Souls(SoulStore store) {
+    Souls(SoulStore store, Kits kits) {
+        this.kits = kits;
         this.store = store;
+        below.setDisplaySlot(DisplaySlot.BELOW_NAME);
         sidebar.setDisplaySlot(DisplaySlot.SIDEBAR);
         sidebar.numberFormat(io.papermc.paper.scoreboard.numbers.NumberFormat.blank());
     }
 
     void start(CombatTags tags) {
         this.tags = tags;
-        regenerate();
         refresh();
         Bukkit.getOnlinePlayers().forEach(this::connect);
     }
@@ -52,10 +55,18 @@ final class Souls implements Listener, CommandExecutor {
     private void connect(Player player) {
         Account a = store.players.computeIfAbsent(player.getUniqueId(), id -> new Account(id, player.getName()));
         a.name = player.getName();
+        if (a.resetKits) {
+            kits.reset(player);
+            a.resetKits = false;
+        }
         store.save(List.of(a), null);
         player.setScoreboard(board);
         refresh();
         reward(a);
+        for (SoulStore.Cooldown cooldown : store.activeCooldowns(a.id)) {
+            long minutes = Math.ceilDiv(cooldown.until() - System.currentTimeMillis(), 60_000L);
+            if (minutes > 0) player.sendMessage(notice(cooldown, minutes));
+        }
     }
 
     @EventHandler
@@ -79,29 +90,58 @@ final class Souls implements Listener, CommandExecutor {
             Account a = ranks.get(i);
             Score row = sidebar.getScore("rank" + i);
             row.setScore(5 - i);
-            row.customName(text((i + 1) + ". " + a.name + "  " + a.souls, i < 3 ? AQUA : GRAY));
+            row.customName(text((i + 1) + ". " + a.name + "  " + a.souls, i < 3 && a.souls > 10 ? WHITE : GRAY));
         }
         for (Player player : Bukkit.getOnlinePlayers()) {
             String name = player.getName();
             Team team = board.getTeam(name);
             if (team == null) team = board.registerNewTeam(name);
             team.addEntry(name);
-            team.suffix(text(" | " + balance(player.getUniqueId()) + " Souls", AQUA));
+            Score score = below.getScore(name);
+            int count = balance(player.getUniqueId());
+            score.setScore(count);
+            score.numberFormat(io.papermc.paper.scoreboard.numbers.NumberFormat.fixed(text(count, DARK_AQUA)));
             tags.show(player);
         }
     }
 
-    void regenerate() {
-        long now = System.currentTimeMillis();
-        List<Account> due = store.players.values().stream()
-                .filter(a -> a.souls == 0 && a.restoreAt > 0 && a.restoreAt <= now).toList();
-        if (due.isEmpty()) return;
-        for (Account a : due) {
-            a.souls = 10;
-            a.restoreAt = 0;
-        }
-        store.save(due, null);
-        refresh();
+    int pacifiedTicks(UUID id) {
+        Account a = store.players.get(id);
+        return a == null ? 0 : a.pacifiedTicks;
+    }
+
+    void startProtection(UUID id, int ticks) {
+        Account a = store.players.get(id);
+        if (a == null) return;
+        a.pacifiedTicks = ticks;
+        store.save(List.of(a), null);
+    }
+
+    int regenSeconds(UUID id) {
+        Account a = store.players.get(id);
+        return a == null ? 0 : (a.regenTicks + 19) / 20;
+    }
+
+    void tickProtection(UUID id) {
+        Account a = store.players.get(id);
+        if (a == null) return;
+        boolean protectionEnded = a.pacifiedTicks > 0 && --a.pacifiedTicks == 0;
+        boolean restored = a.regenTicks > 0 && --a.regenTicks == 0;
+        if (restored) a.souls = 10;
+        if (restored || protectionEnded) store.save(List.of(a), null);
+        if (restored) refresh();
+    }
+
+    void saveProtection(UUID id) {
+        Account a = store.players.get(id);
+        if (a != null && (a.pacifiedTicks > 0 || a.regenTicks > 0)) store.save(List.of(a), null);
+    }
+
+    void checkpointProtection() {
+        List<Account> active = Bukkit.getOnlinePlayers().stream()
+                .map(player -> store.players.get(player.getUniqueId()))
+                .filter(a -> a != null && (a.pacifiedTicks > 0 || a.regenTicks > 0)).toList();
+        if (!active.isEmpty()) store.save(active, null);
     }
 
     static UUID killer(DamageSource source, LivingEntity victim, UUID last) {
@@ -126,7 +166,6 @@ final class Souls implements Listener, CommandExecutor {
     }
 
     Component death(UUID owner, UUID killer, Component original) {
-        regenerate();
         Account victim = store.players.get(owner);
         Account winner = store.players.get(killer);
         if (victim == null) return original;
@@ -135,31 +174,53 @@ final class Souls implements Listener, CommandExecutor {
             store.save(List.of(victim), null);
             return original;
         }
+        long now = System.currentTimeMillis();
+        boolean repeat = store.blockedUntil(winner.id, victim.id) > now;
+        SoulStore.Cooldown cooldown = repeat ? null :
+                new SoulStore.Cooldown(winner.id, victim.id, now + 3_600_000L);
         winner.kills++;
-        int loss = victim.souls < 5 ? 0 : Math.max(5, Math.ceilDiv(victim.souls, 2));
-        boolean snatch = loss > 0 && topThree().contains(victim);
+        int loss = Math.ceilDiv(victim.souls, 2);
+        boolean snatch = !repeat && loss > 0 && topThree().contains(victim);
+        int gain = repeat ? 0 : loss;
         int bonus = snatch ? Math.ceilDiv(loss, 10) : 0;
-        victim.souls -= loss;
+        setBalance(victim, victim.souls - loss);
         victim.lost += loss;
-        if (loss > 0 && victim.souls == 0) victim.restoreAt = System.currentTimeMillis() + 3_600_000L;
-        winner.souls += loss + bonus;
-        winner.gained += loss + bonus;
-        if (winner.souls > 0) winner.restoreAt = 0;
+        setBalance(winner, (int) Math.min(Integer.MAX_VALUE, (long) winner.souls + gain + bonus));
+        winner.gained += gain + bonus;
         if (snatch) winner.rewardDue = true;
-        store.save(List.of(victim, winner), new SoulStore.Kill(victim.name, winner.name, loss, snatch));
+        store.save(List.of(victim, winner), new SoulStore.Kill(victim.name, winner.name, loss, snatch, now), cooldown);
+        if (cooldown != null) {
+            Component message = notice(cooldown, 60);
+            for (Account account : List.of(winner, victim)) {
+                Player player = Bukkit.getPlayer(account.id);
+                if (player != null) player.sendMessage(message);
+            }
+        }
         if (snatch) reward(winner);
         refresh();
-        return announcement(original, victim, winner, loss, bonus);
+        return announcement(original, victim, winner, loss, bonus, repeat);
+    }
+
+    private Component notice(SoulStore.Cooldown cooldown, long minutes) {
+        return text(store.players.get(cooldown.killer()).name + " cannot gain souls from "
+                + store.players.get(cooldown.victim()).name + " for " + minutes
+                + (minutes == 1 ? " minute" : " minutes"), GRAY);
+    }
+
+    private void setBalance(Account account, int balance) {
+        if (balance > 0) account.regenTicks = 0;
+        else if (account.souls > 0) account.regenTicks = 15 * 60 * 20;
+        account.souls = balance;
     }
 
     private List<Account> topThree() {
-        return ranks.subList(0, Math.min(3, ranks.size()));
+        return ranks.stream().limit(3).filter(a -> a.souls > 10).toList();
     }
 
-    private Component announcement(Component original, Account victim, Account winner, int loss, int bonus) {
-        if (original == null || loss == 0) return original;
-        Component minus = text(" (-" + loss + ")", AQUA);
-        Component plus = text(" (+" + loss + ")", AQUA);
+    private Component announcement(Component original, Account victim, Account winner, int loss, int bonus, boolean repeat) {
+        if (original == null || (loss == 0 && !repeat)) return original;
+        Component minus = text(" (-" + loss + ")", DARK_AQUA);
+        Component plus = text(" (+" + (repeat ? 0 : loss) + ")", DARK_AQUA);
         if (bonus > 0) plus = plus.append(text(" (+" + bonus + " Bonus)", GREEN));
         Component result;
         if (original instanceof TranslatableComponent translated && !translated.arguments().isEmpty()) {
@@ -179,6 +240,7 @@ final class Souls implements Listener, CommandExecutor {
             Component replaced = result.replaceText(b -> b.matchLiteral(winner.name).once().replacement(credit));
             result = replaced.equals(result) ? result.append(text(" while fighting ")).append(credit) : replaced;
         }
+        if (repeat) return Component.empty().append(text("REPEAT ", GRAY)).append(result);
         return bonus == 0 ? result : Component.empty().append(SNATCH).appendSpace().append(result);
     }
 
@@ -188,27 +250,72 @@ final class Souls implements Listener, CommandExecutor {
         if (player == null || player.isDead()) return;
         a.rewardDue = false;
         store.save(List.of(a), null);
-        tags.tag(player, 300);
+        tags.tag(player, 180);
         player.setHealth(player.getAttribute(Attribute.MAX_HEALTH).getValue());
         player.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, 1200, 0));
         player.addPotionEffect(new PotionEffect(PotionEffectType.STRENGTH, 36000, 1));
         player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 36000, 1));
         player.addPotionEffect(new PotionEffect(PotionEffectType.FIRE_RESISTANCE, 36000, 0));
         player.sendMessage(Component.empty().append(text("SOULSNATCH:", DARK_PURPLE, TextDecoration.BOLD))
-                .append(text("\n Glowing for 60s\n Healed to Full Health\n 300s Combat Tag"
+                .append(text("\n Glowing for 60s\n Healed to Full Health\n 180s Combat Tag"
                         + "\n Strength II (30:00)\n Speed II (30:00)\n Fire Resistance (30:00)", WHITE)));
     }
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        regenerate();
         switch (command.getName()) {
+            case "modifysouls", "resetkitcooldown" -> {
+                boolean modify = command.getName().equals("modifysouls");
+                if (args.length != (modify ? 3 : 1)) return false;
+                String name = args[modify ? 1 : 0];
+                Player online = Bukkit.getPlayerExact(name);
+                Account account = online != null ? store.players.get(online.getUniqueId())
+                        : ranks.stream().filter(a -> a.name.equalsIgnoreCase(name)).findFirst().orElse(null);
+                if (account == null) {
+                    sender.sendMessage(text("Unknown player.", RED));
+                    return true;
+                }
+                if (!modify) {
+                    account.resetKits = online == null;
+                    if (online != null) kits.reset(online);
+                    store.save(List.of(account), null);
+                    sender.sendMessage(text("Kit cooldowns " + (online == null ? "will reset on login for " : "reset for ")
+                            + account.name + ".", GREEN));
+                    return true;
+                }
+                boolean add = args[0].equalsIgnoreCase("add");
+                if (!add && !args[0].equalsIgnoreCase("set")) return false;
+                int balance;
+                try {
+                    int amount = Integer.parseInt(args[2]);
+                    balance = add ? Math.addExact(account.souls, amount) : amount;
+                    if (balance < 0) throw new IllegalArgumentException();
+                } catch (IllegalArgumentException | ArithmeticException invalid) {
+                    sender.sendMessage(text("Use a whole number that leaves a balance between 0 and 2147483647.", RED));
+                    return true;
+                }
+                setBalance(account, balance);
+                store.save(List.of(account), null);
+                refresh();
+                sender.sendMessage(text(account.name + " now has " + balance + " souls.", GREEN));
+            }
             case "touls" -> {
-                sender.sendMessage(text("TOULS", AQUA, TextDecoration.BOLD));
+                sender.sendMessage(text("TOULS", DARK_AQUA, TextDecoration.BOLD));
                 for (int i = 0; i < Math.min(10, ranks.size()); i++) {
                     Account a = ranks.get(i);
                     String line = (i + 1) + ". " + a.name + " - " + a.souls;
-                    sender.sendMessage(i < 3 ? text(line, RED, TextDecoration.BOLD) : text(line, WHITE));
+                    sender.sendMessage(i < 3 && a.souls > 10 ? text(line, WHITE, TextDecoration.BOLD) : text(line, GRAY));
+                }
+            }
+            case "bouls" -> {
+                var brown = net.kyori.adventure.text.format.TextColor.color(0xA66A3F);
+                sender.sendMessage(text("BOULS", brown, TextDecoration.BOLD));
+                List<Account> bottom = ranks.stream()
+                        .sorted(Comparator.comparingInt((Account a) -> a.souls))
+                        .limit(3).toList();
+                for (int i = 0; i < bottom.size(); i++) {
+                    Account a = bottom.get(i);
+                    sender.sendMessage(text((i + 1) + ". " + a.name + " - " + a.souls, brown));
                 }
             }
             case "logtouls" -> {
@@ -223,13 +330,14 @@ final class Souls implements Listener, CommandExecutor {
                         leaders.stream().map(a -> a.name).toList()));
             }
             case "soulstats" -> {
-                if (args.length != 1) return false;
-                Account a = ranks.stream().filter(p -> p.name.equalsIgnoreCase(args[0])).findFirst().orElse(null);
+                if (args.length > 1 || (args.length == 0 && !(sender instanceof Player))) return false;
+                String target = args.length == 0 ? sender.getName() : args[0];
+                Account a = ranks.stream().filter(p -> p.name.equalsIgnoreCase(target)).findFirst().orElse(null);
                 if (a == null) {
                     sender.sendMessage(text("Unknown player.", RED));
                     return true;
                 }
-                sender.sendMessage(Component.empty().append(text(a.name + " Soul Statistics", AQUA))
+                sender.sendMessage(Component.empty().append(text(a.name + " Soul Statistics", DARK_AQUA))
                         .append(text("\nLifetime Souls Gained: " + a.gained + "\nLifetime Souls Lost: " + a.lost
                                 + "\nSouls: " + a.souls + "\nDaily Touls: " + a.daily
                                 + "\nKills: " + a.kills + "\nDeaths: " + a.deaths)));

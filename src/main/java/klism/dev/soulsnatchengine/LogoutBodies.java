@@ -24,7 +24,6 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.ItemStack;
 
 final class LogoutBodies implements Listener {
-    private static final int TIMEOUT = 60 * 20;
     private final SoulsnatchEngine plugin;
     private final Souls souls;
     private Player replaying;
@@ -39,10 +38,13 @@ final class LogoutBodies implements Listener {
         final Zombie zombie;
         final List<ItemStack> drops;
         Chunk chunk;
-        int ticks = TIMEOUT;
+        int ticks;
+        final int duration;
         UUID attacker;
 
-        Body(Player player, Zombie zombie) {
+        Body(Player player, Zombie zombie, int remaining, int duration) {
+            this.ticks = remaining;
+            this.duration = duration;
             owner = player.getUniqueId();
             this.zombie = zombie;
             drops = java.util.Arrays.stream(player.getInventory().getContents())
@@ -57,7 +59,11 @@ final class LogoutBodies implements Listener {
         results = YamlConfiguration.loadConfiguration(file);
     }
 
-    void spawn(Player player, UUID last) {
+    boolean represents(org.bukkit.entity.Entity entity) {
+        return byZombie.containsKey(entity);
+    }
+
+    void spawn(Player player, UUID last, int remaining, int duration) {
         Zombie zombie = player.getWorld().spawn(player.getLocation(), Zombie.class, mob -> {
             mob.setAdult();
             mob.setAI(false);
@@ -81,7 +87,7 @@ final class LogoutBodies implements Listener {
             plugin.getLogger().warning("Could not spawn logout zombie for " + player.getName());
             return;
         }
-        Body body = new Body(player, zombie);
+        Body body = new Body(player, zombie, remaining, duration);
         body.attacker = last;
         active.put(body.owner, body);
         byZombie.put(zombie, body);
@@ -107,7 +113,7 @@ final class LogoutBodies implements Listener {
     public void damage(EntityDamageEvent event) {
         Body body = byZombie.get(event.getEntity());
         if (body != null && event.getFinalDamage() > 0) {
-            body.ticks = TIMEOUT;
+            body.ticks = body.duration;
             if (event.getDamageSource().getCausingEntity() instanceof Player attacker) {
                 body.attacker = attacker.getUniqueId();
             }
@@ -126,10 +132,14 @@ final class LogoutBodies implements Listener {
         event.getDrops().clear();
         event.getDrops().addAll(body.drops);
         event.setDroppedExp(0);
-        finish(body, 0);
         UUID killer = Souls.killer(event.getDamageSource(), body.zombie, body.attacker);
         Component announcement = souls.bodyDeath(body.owner, killer, event.getDamageSource());
-        if (announcement != null) plugin.getServer().broadcast(announcement);
+        if (announcement == null) announcement = Component.translatable("death.attack.generic",
+                body.zombie.customName());
+        results.set("messages." + body.owner,
+                net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson().serialize(announcement));
+        finish(body, 0);
+        plugin.getServer().broadcast(announcement);
     }
 
     void tick() {
@@ -166,6 +176,12 @@ final class LogoutBodies implements Listener {
             player.setHealth(Math.min(health, player.getAttribute(Attribute.MAX_HEALTH).getValue()));
         } finally {
             replaying = null;
+        }
+        String message = results.getString("messages." + key);
+        if (message != null) {
+            player.sendMessage(net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson()
+                    .deserialize(message));
+            results.set("messages." + key, null);
         }
         player.saveData();
         results.set(key, null);

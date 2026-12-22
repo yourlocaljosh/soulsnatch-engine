@@ -5,16 +5,33 @@ main: klism.dev.soulsnatchengine.SoulsnatchEngine
 api-version: '26.4'
 load: POSTWORLD
 commands:
+  modifysouls:
+    description: Set or adjust a player's soul balance
+    usage: /modifysouls <set|add> <player> <amount>
+    permission: soulsnatch.modifysouls
+  resetkitcooldown:
+    description: Reset all kit cooldowns for a player
+    usage: /resetkitcooldown <player>
+    permission: soulsnatch.resetkitcooldown
+  kit:
+    description: List kits or claim a kit
+    usage: /kit [lock|grind]
   touls:
     description: Show the top ten soul balances
+  bouls:
+    description: Show the three lowest soul balances
   soulstats:
     description: Show a player's soul statistics
-    usage: /soulstats <player>
+    usage: /soulstats [player]
   logtouls:
     description: Credit the current Touls with a Daily Toul
     permission: soulsnatch.logtouls
   bookofdeath:
     description: Browse the history of player kills
 permissions:
+  soulsnatch.modifysouls:
+    default: op
+  soulsnatch.resetkitcooldown:
+    default: op
   soulsnatch.logtouls:
     default: op

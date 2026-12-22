@@ -9,8 +9,9 @@ final class SoulStore implements AutoCloseable {
         final UUID id;
         String name;
         int souls = 10, kills, deaths, daily;
-        long gained, lost, restoreAt;
-        boolean rewardDue;
+        long gained, lost;
+        int pacifiedTicks, regenTicks;
+        boolean rewardDue, resetKits;
 
         Account(UUID id, String name) {
             this.id = id;
@@ -18,7 +19,9 @@ final class SoulStore implements AutoCloseable {
         }
     }
 
-    record Kill(String victim, String killer, int loss, boolean snatch) {}
+    record Cooldown(UUID killer, UUID victim, long until) {}
+
+    record Kill(String victim, String killer, int loss, boolean snatch, long killedAt) {}
 
     final Map<UUID, Account> players = new HashMap<>();
     private final Connection db;
@@ -37,6 +40,52 @@ final class SoulStore implements AutoCloseable {
                 CREATE TABLE IF NOT EXISTS history (
                     id INTEGER PRIMARY KEY, victim TEXT, killer TEXT, loss INTEGER, snatch INTEGER)
                 """);
+            int version;
+            try (ResultSet schema = sql.executeQuery("PRAGMA user_version")) {
+                version = schema.next() ? schema.getInt(1) : 0;
+            }
+            if (version < 2) {
+                db.setAutoCommit(false);
+                // Version 0 tracked an unrelated hour-long timer. Version 1 stored a deadline.
+                if (version == 0) {
+                    sql.executeUpdate("UPDATE players SET restoreAt = 0");
+                } else {
+                    try (PreparedStatement convert = db.prepareStatement("""
+                            UPDATE players SET restoreAt = min(18000, max(1, (restoreAt - ? + 49) / 50))
+                            WHERE restoreAt > 0
+                            """)) {
+                        convert.setLong(1, System.currentTimeMillis());
+                        convert.executeUpdate();
+                    }
+                }
+                sql.executeUpdate("ALTER TABLE players RENAME COLUMN restoreAt TO pacifiedTicks");
+                sql.execute("PRAGMA user_version = 2");
+                db.commit();
+                db.setAutoCommit(true);
+            }
+            if (version < 3) {
+                db.setAutoCommit(false);
+                sql.executeUpdate("ALTER TABLE players ADD COLUMN regenTicks INTEGER NOT NULL DEFAULT 0");
+                sql.executeUpdate("""
+                        UPDATE players SET regenTicks = CASE WHEN pacifiedTicks > 0 THEN pacifiedTicks ELSE 18000 END
+                        WHERE souls = 0
+                        """);
+                sql.executeUpdate("""
+                        CREATE TABLE cooldowns (killer TEXT, victim TEXT, expires INTEGER NOT NULL,
+                            PRIMARY KEY(killer, victim))
+                        """);
+                sql.execute("PRAGMA user_version = 3");
+                db.commit();
+                db.setAutoCommit(true);
+            }
+            if (version < 4) {
+                db.setAutoCommit(false);
+                sql.executeUpdate("ALTER TABLE history ADD COLUMN killedAt INTEGER");
+                sql.executeUpdate("ALTER TABLE players ADD COLUMN resetKits INTEGER NOT NULL DEFAULT 0");
+                sql.execute("PRAGMA user_version = 4");
+                db.commit();
+                db.setAutoCommit(true);
+            }
             try (ResultSet rows = sql.executeQuery("SELECT * FROM players")) {
                 while (rows.next()) {
                     Account a = new Account(UUID.fromString(rows.getString("id")), rows.getString("name"));
@@ -46,7 +95,9 @@ final class SoulStore implements AutoCloseable {
                     a.kills = rows.getInt("kills");
                     a.deaths = rows.getInt("deaths");
                     a.daily = rows.getInt("daily");
-                    a.restoreAt = rows.getLong("restoreAt");
+                    a.pacifiedTicks = rows.getInt("pacifiedTicks");
+                    a.regenTicks = rows.getInt("regenTicks");
+                    a.resetKits = rows.getBoolean("resetKits");
                     a.rewardDue = rows.getBoolean("rewardDue");
                     players.put(a.id, a);
                 }
@@ -54,11 +105,47 @@ final class SoulStore implements AutoCloseable {
         }
     }
 
+    long blockedUntil(UUID killer, UUID victim) {
+        try (PreparedStatement query = db.prepareStatement(
+                "SELECT expires FROM cooldowns WHERE killer = ? AND victim = ?")) {
+            query.setString(1, killer.toString());
+            query.setString(2, victim.toString());
+            try (ResultSet row = query.executeQuery()) {
+                return row.next() ? row.getLong(1) : 0;
+            }
+        } catch (SQLException error) {
+            throw new IllegalStateException("Cannot read kill cooldown", error);
+        }
+    }
+
+    List<Cooldown> activeCooldowns(UUID player) {
+        try (PreparedStatement query = db.prepareStatement(
+                "SELECT * FROM cooldowns WHERE (killer = ? OR victim = ?) AND expires > ?")) {
+            query.setString(1, player.toString());
+            query.setString(2, player.toString());
+            query.setLong(3, System.currentTimeMillis());
+            List<Cooldown> active = new ArrayList<>();
+            try (ResultSet rows = query.executeQuery()) {
+                while (rows.next()) {
+                    active.add(new Cooldown(UUID.fromString(rows.getString("killer")),
+                            UUID.fromString(rows.getString("victim")), rows.getLong("expires")));
+                }
+            }
+            return active;
+        } catch (SQLException error) {
+            throw new IllegalStateException("Cannot read active kill cooldowns", error);
+        }
+    }
+
     void save(Collection<Account> accounts, Kill kill) {
+        save(accounts, kill, null);
+    }
+
+    void save(Collection<Account> accounts, Kill kill, Cooldown cooldown) {
         try {
             db.setAutoCommit(false);
             try (PreparedStatement update = db.prepareStatement(
-                    "INSERT OR REPLACE INTO players VALUES (?,?,?,?,?,?,?,?,?,?)")) {
+                    "INSERT OR REPLACE INTO players VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")) {
                 for (Account a : accounts) {
                     update.setString(1, a.id.toString());
                     update.setString(2, a.name);
@@ -68,19 +155,34 @@ final class SoulStore implements AutoCloseable {
                     update.setInt(6, a.kills);
                     update.setInt(7, a.deaths);
                     update.setInt(8, a.daily);
-                    update.setLong(9, a.restoreAt);
+                    update.setInt(9, a.pacifiedTicks);
                     update.setBoolean(10, a.rewardDue);
+                    update.setInt(11, a.regenTicks);
+                    update.setBoolean(12, a.resetKits);
                     update.addBatch();
                 }
                 update.executeBatch();
             }
+            if (cooldown != null) {
+                try (PreparedStatement prune = db.prepareStatement("DELETE FROM cooldowns WHERE expires <= ?");
+                     PreparedStatement insert = db.prepareStatement(
+                             "INSERT OR REPLACE INTO cooldowns(killer,victim,expires) VALUES (?,?,?)")) {
+                    prune.setLong(1, System.currentTimeMillis());
+                    prune.executeUpdate();
+                    insert.setString(1, cooldown.killer().toString());
+                    insert.setString(2, cooldown.victim().toString());
+                    insert.setLong(3, cooldown.until());
+                    insert.executeUpdate();
+                }
+            }
             if (kill != null) {
                 try (PreparedStatement insert = db.prepareStatement(
-                        "INSERT INTO history(victim,killer,loss,snatch) VALUES (?,?,?,?)")) {
+                        "INSERT INTO history(victim,killer,loss,snatch,killedAt) VALUES (?,?,?,?,?)")) {
                     insert.setString(1, kill.victim());
                     insert.setString(2, kill.killer());
                     insert.setInt(3, kill.loss());
                     insert.setBoolean(4, kill.snatch());
+                    insert.setLong(5, kill.killedAt());
                     insert.executeUpdate();
                 }
             }
@@ -106,7 +208,7 @@ final class SoulStore implements AutoCloseable {
             try (ResultSet rows = query.executeQuery()) {
                 while (rows.next()) {
                     entries.add(new Kill(rows.getString("victim"), rows.getString("killer"),
-                            rows.getInt("loss"), rows.getBoolean("snatch")));
+                            rows.getInt("loss"), rows.getBoolean("snatch"), rows.getLong("killedAt")));
                 }
             }
             return entries;
