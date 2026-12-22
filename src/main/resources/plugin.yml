@@ -1,0 +1,20 @@
+name: soulsnatch-engine
+version: '${version}'
+
+main: klism.dev.soulsnatchengine.SoulsnatchEngine
+api-version: '26.4'
+load: POSTWORLD
+commands:
+  touls:
+    description: Show the top ten soul balances
+  soulstats:
+    description: Show a player's soul statistics
+    usage: /soulstats <player>
+  logtouls:
+    description: Credit the current Touls with a Daily Toul
+    permission: soulsnatch.logtouls
+  bookofdeath:
+    description: Browse the history of player kills
+permissions:
+  soulsnatch.logtouls:
+    default: op

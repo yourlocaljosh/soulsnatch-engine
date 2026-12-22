@@ -1,0 +1,190 @@
+package klism.dev.soulsnatchengine;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.UUID;
+import java.util.logging.Level;
+import net.kyori.adventure.text.Component;
+import org.bukkit.Chunk;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.entity.Player;
+import org.bukkit.entity.Zombie;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
+import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.EntityTransformEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.inventory.ItemStack;
+
+final class LogoutBodies implements Listener {
+    private static final int TIMEOUT = 60 * 20;
+    private final SoulsnatchEngine plugin;
+    private final Souls souls;
+    private Player replaying;
+    private final File file;
+    private final YamlConfiguration results;
+    private final Map<UUID, Body> active = new HashMap<>();
+    private final Map<Zombie, Body> byZombie = new HashMap<>();
+    private final Map<Chunk, Integer> tickets = new HashMap<>();
+
+    private static final class Body {
+        final UUID owner;
+        final Zombie zombie;
+        final List<ItemStack> drops;
+        Chunk chunk;
+        int ticks = TIMEOUT;
+        UUID attacker;
+
+        Body(Player player, Zombie zombie) {
+            owner = player.getUniqueId();
+            this.zombie = zombie;
+            drops = java.util.Arrays.stream(player.getInventory().getContents())
+                    .filter(Objects::nonNull).map(ItemStack::clone).toList();
+        }
+    }
+
+    LogoutBodies(SoulsnatchEngine plugin, Souls souls) {
+        this.souls = souls;
+        this.plugin = plugin;
+        file = new File(plugin.getDataFolder(), "logout-health.yml");
+        results = YamlConfiguration.loadConfiguration(file);
+    }
+
+    void spawn(Player player, UUID last) {
+        Zombie zombie = player.getWorld().spawn(player.getLocation(), Zombie.class, mob -> {
+            mob.setAdult();
+            mob.setAI(false);
+            mob.setCanPickupItems(false);
+            mob.setShouldBurnInDay(false);
+            mob.setRemoveWhenFarAway(false);
+            mob.setPersistent(false);
+            mob.customName(Component.text(player.getName()));
+            mob.setCustomNameVisible(true);
+            mob.getEquipment().clear();
+            mob.getEquipment().setArmorContents(player.getInventory().getArmorContents());
+            mob.getAttribute(Attribute.ARMOR).setBaseValue(0);
+            mob.addPotionEffects(player.getActivePotionEffects());
+            var max = mob.getAttribute(Attribute.MAX_HEALTH);
+            max.setBaseValue(player.getAttribute(Attribute.MAX_HEALTH).getBaseValue());
+            if (max.getValue() < player.getHealth()) max.setBaseValue(player.getHealth());
+            mob.setHealth(player.getHealth());
+            mob.setAbsorptionAmount(player.getAbsorptionAmount());
+        });
+        if (!zombie.isValid()) {
+            plugin.getLogger().warning("Could not spawn logout zombie for " + player.getName());
+            return;
+        }
+        Body body = new Body(player, zombie);
+        body.attacker = last;
+        active.put(body.owner, body);
+        byZombie.put(zombie, body);
+        trackChunk(body);
+    }
+
+    private void trackChunk(Body body) {
+        Chunk next = body.zombie.getChunk();
+        if (next.equals(body.chunk)) return;
+        if (tickets.merge(next, 1, Integer::sum) == 1) next.addPluginChunkTicket(plugin);
+        if (body.chunk != null) release(body.chunk);
+        body.chunk = next;
+    }
+
+    private void release(Chunk chunk) {
+        if (tickets.merge(chunk, -1, Integer::sum) == 0) {
+            tickets.remove(chunk);
+            chunk.removePluginChunkTicket(plugin);
+        }
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void damage(EntityDamageEvent event) {
+        Body body = byZombie.get(event.getEntity());
+        if (body != null && event.getFinalDamage() > 0) {
+            body.ticks = TIMEOUT;
+            if (event.getDamageSource().getCausingEntity() instanceof Player attacker) {
+                body.attacker = attacker.getUniqueId();
+            }
+        }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void transform(EntityTransformEvent event) {
+        if (byZombie.containsKey(event.getEntity())) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void death(EntityDeathEvent event) {
+        Body body = byZombie.get(event.getEntity());
+        if (body == null) return;
+        event.getDrops().clear();
+        event.getDrops().addAll(body.drops);
+        event.setDroppedExp(0);
+        finish(body, 0);
+        UUID killer = Souls.killer(event.getDamageSource(), body.zombie, body.attacker);
+        Component announcement = souls.bodyDeath(body.owner, killer, event.getDamageSource());
+        if (announcement != null) plugin.getServer().broadcast(announcement);
+    }
+
+    void tick() {
+        if (active.isEmpty()) return;
+        for (Body body : List.copyOf(active.values())) {
+            if (--body.ticks == 0 || !body.zombie.isValid()) {
+                finish(body, body.zombie.getHealth());
+            } else {
+                trackChunk(body);
+            }
+        }
+    }
+
+    private void finish(Body body, double health) {
+        active.remove(body.owner);
+        byZombie.remove(body.zombie);
+        results.set(body.owner.toString(), health);
+        save();
+        if (health > 0) body.zombie.remove();
+        release(body.chunk);
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void join(PlayerJoinEvent event) {
+        Player player = event.getPlayer();
+        Body body = active.get(player.getUniqueId());
+        if (body != null) finish(body, body.zombie.getHealth());
+        String key = player.getUniqueId().toString();
+        if (!results.contains(key)) return;
+        double health = results.getDouble(key);
+        if (health == 0) player.getInventory().clear();
+        if (health == 0) replaying = player;
+        try {
+            player.setHealth(Math.min(health, player.getAttribute(Attribute.MAX_HEALTH).getValue()));
+        } finally {
+            replaying = null;
+        }
+        player.saveData();
+        results.set(key, null);
+        save();
+    }
+
+    boolean replayingDeath(Player player) {
+        return replaying == player;
+    }
+
+    private void save() {
+        try {
+            results.save(file);
+        } catch (IOException error) {
+            plugin.getLogger().log(Level.SEVERE, "Failed to save logout health", error);
+        }
+    }
+
+    void close() {
+        for (Body body : List.copyOf(active.values())) finish(body, body.zombie.getHealth());
+    }
+}
