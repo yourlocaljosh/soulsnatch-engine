@@ -6,6 +6,8 @@ import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.TranslatableComponent;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
+import org.bukkit.Particle;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.command.*;
 import org.bukkit.damage.DamageSource;
@@ -97,12 +99,21 @@ final class Souls implements Listener, CommandExecutor {
             Team team = board.getTeam(name);
             if (team == null) team = board.registerNewTeam(name);
             team.addEntry(name);
-            Score score = below.getScore(name);
-            int count = balance(player.getUniqueId());
-            score.setScore(count);
-            score.numberFormat(io.papermc.paper.scoreboard.numbers.NumberFormat.fixed(text(count, DARK_AQUA)));
+            updateBelowName(player);
             tags.show(player);
         }
+    }
+
+    private void updateBelowName(Player player) {
+        // The native below-name line shares the viewer-specific nametag visibility check.
+        Score score = below.getScore(player.getName());
+        int count = balance(player.getUniqueId());
+        Component label = text(count, DARK_AQUA);
+        if (RespawnProtection.invincible(pacifiedTicks(player.getUniqueId()))) {
+            label = label.append(text(" (INVINCIBLE)", GRAY));
+        }
+        score.setScore(count);
+        score.numberFormat(io.papermc.paper.scoreboard.numbers.NumberFormat.fixed(label));
     }
 
     int pacifiedTicks(UUID id) {
@@ -110,10 +121,13 @@ final class Souls implements Listener, CommandExecutor {
         return a == null ? 0 : a.pacifiedTicks;
     }
 
-    void startProtection(UUID id, int ticks) {
+    void startProtection(Player player, int ticks) {
+        UUID id = player.getUniqueId();
         Account a = store.players.get(id);
         if (a == null) return;
+        RespawnProtection.clearRetaliation(player);
         a.pacifiedTicks = ticks;
+        updateBelowName(player);
         store.save(List.of(a), null);
     }
 
@@ -122,10 +136,14 @@ final class Souls implements Listener, CommandExecutor {
         return a == null ? 0 : (a.regenTicks + 19) / 20;
     }
 
-    void tickProtection(UUID id) {
+    void tickProtection(Player player) {
+        UUID id = player.getUniqueId();
         Account a = store.players.get(id);
         if (a == null) return;
+        boolean wasInvincible = RespawnProtection.invincible(a.pacifiedTicks);
         boolean protectionEnded = a.pacifiedTicks > 0 && --a.pacifiedTicks == 0;
+        if (protectionEnded) RespawnProtection.clearRetaliation(player);
+        if (wasInvincible && !RespawnProtection.invincible(a.pacifiedTicks)) updateBelowName(player);
         boolean restored = a.regenTicks > 0 && --a.regenTicks == 0;
         if (restored) a.souls = 10;
         if (restored || protectionEnded) store.save(List.of(a), null);
@@ -153,19 +171,19 @@ final class Souls implements Listener, CommandExecutor {
         return credited == null ? null : credited.getUniqueId();
     }
 
-    Component bodyDeath(UUID owner, UUID killer, DamageSource source) {
+    Component bodyDeath(UUID owner, UUID killer, DamageSource source, Location location) {
         Account victim = store.players.get(owner);
         Account winner = store.players.get(killer);
-        if (victim == null || winner == null || victim == winner) return death(owner, killer, null);
+        if (victim == null || winner == null || victim == winner) return death(owner, killer, null, location);
         String key = source.getDamageType().getTranslationKey();
         if (!key.startsWith("death.attack.")) key = "death.attack." + key;
         if (!(source.getCausingEntity() instanceof Player)) key += ".player";
         Component message = Component.translatable(key, text(victim.name), text(winner.name))
                 .fallback("%1$s died while fighting %2$s");
-        return death(owner, killer, message);
+        return death(owner, killer, message, location);
     }
 
-    Component death(UUID owner, UUID killer, Component original) {
+    Component death(UUID owner, UUID killer, Component original, Location location) {
         Account victim = store.players.get(owner);
         Account winner = store.players.get(killer);
         if (victim == null) return original;
@@ -189,6 +207,10 @@ final class Souls implements Listener, CommandExecutor {
         winner.gained += gain + bonus;
         if (snatch) winner.rewardDue = true;
         store.save(List.of(victim, winner), new SoulStore.Kill(victim.name, winner.name, loss, snatch, now), cooldown);
+        if (gain > 0) {
+            location.getWorld().spawnParticle(Particle.SOUL, location.clone().add(0, 0.9, 0),
+                    24, 0.3, 0.45, 0.3, 0.04);
+        }
         if (cooldown != null) {
             Component message = notice(cooldown, 60);
             for (Account account : List.of(winner, victim)) {
@@ -205,6 +227,16 @@ final class Souls implements Listener, CommandExecutor {
         return text(store.players.get(cooldown.killer()).name + " cannot gain souls from "
                 + store.players.get(cooldown.victim()).name + " for " + minutes
                 + (minutes == 1 ? " minute" : " minutes"), GRAY);
+    }
+
+    int deliverUrn(Player player, int value) {
+        Account account = store.players.get(player.getUniqueId());
+        int credited = Math.min(value, Integer.MAX_VALUE - account.souls);
+        setBalance(account, account.souls + credited);
+        account.gained += credited;
+        store.save(List.of(account), null);
+        refresh();
+        return credited;
     }
 
     private void setBalance(Account account, int balance) {
@@ -252,13 +284,22 @@ final class Souls implements Listener, CommandExecutor {
         store.save(List.of(a), null);
         tags.tag(player, 180);
         player.setHealth(player.getAttribute(Attribute.MAX_HEALTH).getValue());
-        player.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, 1200, 0));
-        player.addPotionEffect(new PotionEffect(PotionEffectType.STRENGTH, 36000, 1));
-        player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, 36000, 1));
-        player.addPotionEffect(new PotionEffect(PotionEffectType.FIRE_RESISTANCE, 36000, 0));
+        topUp(player, PotionEffectType.GLOWING, 1200, 0);
+        topUp(player, PotionEffectType.STRENGTH, ExtendedPotions.DURATION, 1);
+        topUp(player, PotionEffectType.SPEED, ExtendedPotions.DURATION, 1);
+        topUp(player, PotionEffectType.FIRE_RESISTANCE, ExtendedPotions.FIRE_RESISTANCE_DURATION, 0);
         player.sendMessage(Component.empty().append(text("SOULSNATCH:", DARK_PURPLE, TextDecoration.BOLD))
                 .append(text("\n Glowing for 60s\n Healed to Full Health\n 180s Combat Tag"
-                        + "\n Strength II (30:00)\n Speed II (30:00)\n Fire Resistance (30:00)", WHITE)));
+                        + "\n Strength II (10:00)\n Speed II (10:00)\n Fire Resistance (20:00)", WHITE)));
+    }
+
+    private static void topUp(Player player, PotionEffectType type, int duration, int amplifier) {
+        PotionEffect current = player.getPotionEffect(type);
+        if (current == null) {
+            player.addPotionEffect(new PotionEffect(type, duration, amplifier));
+        } else if (!current.isInfinite() && current.getDuration() < duration && current.getAmplifier() <= amplifier) {
+            player.addPotionEffect(current.withDuration(duration).withAmplifier(amplifier));
+        }
     }
 
     @Override

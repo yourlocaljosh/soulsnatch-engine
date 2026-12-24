@@ -5,6 +5,17 @@ main: klism.dev.soulsnatchengine.SoulsnatchEngine
 api-version: '26.4'
 load: POSTWORLD
 commands:
+  locks:
+    description: List your locked barrels by world and coordinates
+    usage: /locks
+  soulgive:
+    description: Give yourself a custom item for debugging
+    usage: /soulgive <certificate_of_blessing|attaxolotl_shield>
+    permission: soulsnatch.soulgive
+  urn:
+    description: Spawn urns, set their shrine or reset the objective
+    usage: /urn spawn [soul|gear] [value] | /urn spawn artifact | /urn end <x> <y> <z> | /urn reset
+    permission: soulsnatch.urn
   modifysouls:
     description: Set or adjust a player's soul balance
     usage: /modifysouls <set|add> <player> <amount>
@@ -29,6 +40,10 @@ commands:
   bookofdeath:
     description: Browse the history of player kills
 permissions:
+  soulsnatch.soulgive:
+    default: op
+  soulsnatch.urn:
+    default: op
   soulsnatch.modifysouls:
     default: op
   soulsnatch.resetkitcooldown:

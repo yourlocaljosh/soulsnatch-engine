@@ -35,6 +35,7 @@ final class CombatTags implements Listener {
         if (event.getEntity() instanceof Player victim
                 && event.getDamageSource().getCausingEntity() instanceof Player attacker
                 && !victim.equals(attacker) && event.getFinalDamage() > 0) {
+            protection.hit(victim, attacker);
             attackers.put(victim.getUniqueId(), attacker.getUniqueId());
             tag(victim, SECONDS);
             tag(attacker, SECONDS);
@@ -80,8 +81,7 @@ final class CombatTags implements Listener {
         pulse++;
         for (Player player : Bukkit.getOnlinePlayers()) {
             UUID id = player.getUniqueId();
-            souls.tickProtection(id);
-            if (pulse % 2 == 0) protection.follow(player);
+            souls.tickProtection(player);
             boolean refresh = pulse % 10 == 0;
             if (exiting.containsKey(id) && exiting.merge(id, -1, Integer::sum) == 0) {
                 exiting.remove(id);
@@ -116,7 +116,7 @@ final class CombatTags implements Listener {
             return;
         }
         UUID killer = Souls.killer(event.getDamageSource(), player, fallback);
-        event.deathMessage(souls.death(player.getUniqueId(), killer, event.deathMessage()));
+        event.deathMessage(souls.death(player.getUniqueId(), killer, event.deathMessage(), player.getLocation()));
     }
 
     @EventHandler(priority = EventPriority.MONITOR)

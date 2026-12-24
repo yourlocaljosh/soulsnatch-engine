@@ -1,14 +1,13 @@
 package klism.dev.soulsnatchengine;
 
-import java.util.HashMap;
-import java.util.Map;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
-import org.bukkit.Location;
-import org.bukkit.entity.Display;
+import org.bukkit.NamespacedKey;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.entity.Player;
-import org.bukkit.entity.TextDisplay;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -20,9 +19,9 @@ import org.bukkit.scoreboard.Team;
 final class RespawnProtection implements Listener {
     private static final int INVINCIBLE = 60 * 20;
     private static final int PACIFIED = 15 * 60 * 20;
+    private static final NamespacedKey RETALIATION = new NamespacedKey("soulsnatch-engine", "retaliation");
     private final LogoutBodies bodies;
     private final Souls souls;
-    private final Map<UUID, TextDisplay> labels = new HashMap<>();
 
     RespawnProtection(LogoutBodies bodies, Souls souls) {
         this.souls = souls;
@@ -32,8 +31,33 @@ final class RespawnProtection implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void respawn(PlayerRespawnEvent event) {
         if (event.getRespawnReason() == PlayerRespawnEvent.RespawnReason.DEATH) {
-            souls.startProtection(event.getPlayer().getUniqueId(), PACIFIED);
+            souls.startProtection(event.getPlayer(), PACIFIED);
         }
+    }
+
+    static boolean invincible(int pacifiedTicks) {
+        return pacifiedTicks > PACIFIED - INVINCIBLE;
+    }
+
+    static void clearRetaliation(Player player) {
+        player.getPersistentDataContainer().remove(RETALIATION);
+    }
+
+    private List<String> targets(Player player) {
+        return player.getPersistentDataContainer().getOrDefault(RETALIATION,
+                PersistentDataType.LIST.strings(), List.of());
+    }
+
+    void hit(Player victim, Player attacker) {
+        int ticks = souls.pacifiedTicks(victim.getUniqueId());
+        if (ticks <= 0 || invincible(ticks)) return;
+        String id = attacker.getUniqueId().toString();
+        var allowed = new ArrayList<>(targets(victim));
+        if (allowed.contains(id)) return;
+        allowed.add(id);
+        victim.getPersistentDataContainer().set(RETALIATION, PersistentDataType.LIST.strings(), allowed);
+        victim.sendMessage(Component.text("You are now allowed to attack " + attacker.getName(), NamedTextColor.RED));
+        attacker.sendMessage(Component.text(victim.getName() + " can now attack you while pacified", NamedTextColor.RED));
     }
 
     private int seconds(Player player, int duration) {
@@ -44,16 +68,20 @@ final class RespawnProtection implements Listener {
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void damage(EntityDamageEvent event) {
+        UUID target;
         if (event.getEntity() instanceof Player victim) {
             if (seconds(victim, INVINCIBLE) > 0) {
                 event.setCancelled(true);
                 return;
             }
-        } else if (!bodies.represents(event.getEntity())) {
-            return;
+            target = victim.getUniqueId();
+        } else {
+            target = bodies.ownerOf(event.getEntity());
+            if (target == null) return;
         }
         if (event.getDamageSource().getCausingEntity() instanceof Player attacker
-                && !attacker.equals(event.getEntity()) && seconds(attacker, PACIFIED) > 0) {
+                && !attacker.equals(event.getEntity()) && seconds(attacker, PACIFIED) > 0
+                && !targets(attacker).contains(target.toString())) {
             event.setCancelled(true);
         }
     }
@@ -72,41 +100,12 @@ final class RespawnProtection implements Listener {
         return bar;
     }
 
-    void follow(Player player) {
-        UUID id = player.getUniqueId();
-        if (player.isDead() || seconds(player, INVINCIBLE) == 0) {
-            remove(id);
-            return;
-        }
-        Location above = player.getLocation().add(0, player.getHeight() + 1.00, 0);
-        TextDisplay label = labels.get(id);
-        if (label == null || !label.isValid() || label.getWorld() != player.getWorld()) {
-            remove(id);
-            labels.put(id, player.getWorld().spawn(above, TextDisplay.class, display -> {
-                display.text(Component.text("INVINCIBLE", NamedTextColor.GRAY));
-                display.setBillboard(Display.Billboard.CENTER);
-                display.setPersistent(false);
-                display.setTeleportDuration(2);
-            }));
-        } else if (label.getLocation().distanceSquared(above) > 0.0001) {
-            label.teleport(above);
-        }
-    }
-
     @EventHandler
     public void quit(PlayerQuitEvent event) {
-        remove(event.getPlayer().getUniqueId());
         souls.saveProtection(event.getPlayer().getUniqueId());
     }
 
-    private void remove(UUID id) {
-        TextDisplay label = labels.remove(id);
-        if (label != null) label.remove();
-    }
-
     void close() {
-        labels.values().forEach(TextDisplay::remove);
-        labels.clear();
         souls.checkpointProtection();
     }
 }

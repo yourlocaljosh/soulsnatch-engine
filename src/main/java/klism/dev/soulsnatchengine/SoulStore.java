@@ -24,6 +24,12 @@ final class SoulStore implements AutoCloseable {
     record Kill(String victim, String killer, int loss, boolean snatch, long killedAt) {}
 
     final Map<UUID, Account> players = new HashMap<>();
+    record BarrelPos(UUID world, int x, int y, int z) {
+        String coordinates() {
+            return x + " " + y + " " + z;
+        }
+    }
+    final Map<BarrelPos, UUID> locks = new HashMap<>();
     private final Connection db;
 
     SoulStore(File folder) throws Exception {
@@ -40,6 +46,17 @@ final class SoulStore implements AutoCloseable {
                 CREATE TABLE IF NOT EXISTS history (
                     id INTEGER PRIMARY KEY, victim TEXT, killer TEXT, loss INTEGER, snatch INTEGER)
                 """);
+            sql.executeUpdate("""
+                CREATE TABLE IF NOT EXISTS barrel_locks (
+                    world TEXT, x INTEGER, y INTEGER, z INTEGER, owner TEXT NOT NULL,
+                    PRIMARY KEY(world, x, y, z))
+                """);
+            try (ResultSet rows = sql.executeQuery("SELECT world,x,y,z,owner FROM barrel_locks")) {
+                while (rows.next()) {
+                    locks.put(new BarrelPos(UUID.fromString(rows.getString(1)), rows.getInt(2),
+                            rows.getInt(3), rows.getInt(4)), UUID.fromString(rows.getString(5)));
+                }
+            }
             int version;
             try (ResultSet schema = sql.executeQuery("PRAGMA user_version")) {
                 version = schema.next() ? schema.getInt(1) : 0;
@@ -102,6 +119,23 @@ final class SoulStore implements AutoCloseable {
                     players.put(a.id, a);
                 }
             }
+        }
+    }
+
+    void setLock(BarrelPos pos, UUID owner) {
+        String sql = owner == null ? "DELETE FROM barrel_locks WHERE world=? AND x=? AND y=? AND z=?"
+                : "INSERT INTO barrel_locks(world,x,y,z,owner) VALUES (?,?,?,?,?)";
+        try (PreparedStatement change = db.prepareStatement(sql)) {
+            change.setString(1, pos.world().toString());
+            change.setInt(2, pos.x());
+            change.setInt(3, pos.y());
+            change.setInt(4, pos.z());
+            if (owner != null) change.setString(5, owner.toString());
+            change.executeUpdate();
+            if (owner == null) locks.remove(pos);
+            else locks.put(pos, owner);
+        } catch (SQLException error) {
+            throw new IllegalStateException("Cannot update barrel lock", error);
         }
     }
 

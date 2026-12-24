@@ -59,8 +59,9 @@ final class LogoutBodies implements Listener {
         results = YamlConfiguration.loadConfiguration(file);
     }
 
-    boolean represents(org.bukkit.entity.Entity entity) {
-        return byZombie.containsKey(entity);
+    UUID ownerOf(org.bukkit.entity.Entity entity) {
+        Body body = byZombie.get(entity);
+        return body == null ? null : body.owner;
     }
 
     void spawn(Player player, UUID last, int remaining, int duration) {
@@ -130,10 +131,12 @@ final class LogoutBodies implements Listener {
         Body body = byZombie.get(event.getEntity());
         if (body == null) return;
         event.getDrops().clear();
-        event.getDrops().addAll(body.drops);
+        for (ItemStack item : body.drops) {
+            if (!Blessings.active(item)) event.getDrops().add(item);
+        }
         event.setDroppedExp(0);
         UUID killer = Souls.killer(event.getDamageSource(), body.zombie, body.attacker);
-        Component announcement = souls.bodyDeath(body.owner, killer, event.getDamageSource());
+        Component announcement = souls.bodyDeath(body.owner, killer, event.getDamageSource(), body.zombie.getLocation());
         if (announcement == null) announcement = Component.translatable("death.attack.generic",
                 body.zombie.customName());
         results.set("messages." + body.owner,
@@ -170,7 +173,13 @@ final class LogoutBodies implements Listener {
         String key = player.getUniqueId().toString();
         if (!results.contains(key)) return;
         double health = results.getDouble(key);
-        if (health == 0) player.getInventory().clear();
+        // Leave only protected gear for the replayed death to consume and retain.
+        if (health == 0) {
+            var inventory = player.getInventory();
+            for (int slot = 0; slot < inventory.getSize(); slot++) {
+                if (!Blessings.active(inventory.getItem(slot))) inventory.clear(slot);
+            }
+        }
         if (health == 0) replaying = player;
         try {
             player.setHealth(Math.min(health, player.getAttribute(Attribute.MAX_HEALTH).getValue()));
