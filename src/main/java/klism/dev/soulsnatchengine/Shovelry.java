@@ -4,7 +4,6 @@ import java.time.Duration;
 import java.util.List;
 import org.bukkit.*;
 import org.bukkit.block.Block;
-import org.bukkit.block.data.Waterlogged;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -21,12 +20,17 @@ import static org.bukkit.enchantments.Enchantment.*;
 
 final class Shovelry implements Listener {
     private static final NamespacedKey KEY = new NamespacedKey("soulsnatch-engine", "for_shovelry");
-    static final AbilityCooldown COOLDOWN = new AbilityCooldown(KEY, "For Shovelry!", Duration.ofMinutes(3));
+    static final AbilityCooldown COOLDOWN = new AbilityCooldown(KEY, "Souris Shovel", Duration.ofMinutes(3));
+    private final BarrelLocks locks;
+
+    Shovelry(BarrelLocks locks) {
+        this.locks = locks;
+    }
 
     static ItemStack create() {
         ItemStack shovel = ItemStack.of(Material.DIAMOND_SHOVEL);
         shovel.editMeta(meta -> {
-            meta.itemName(text("For Shovelry!", BLUE, BOLD));
+            meta.itemName(text("Souris Shovel", BLUE, BOLD));
             meta.lore(List.of(
                     text("Shovel with identical stats as a sword! Activate to clear obstacles around you. 3 minute cooldown", GRAY).decoration(ITALIC, false)));
             meta.getPersistentDataContainer().set(KEY, PersistentDataType.BOOLEAN, true);
@@ -54,8 +58,10 @@ final class Shovelry implements Listener {
         Location at = player.getLocation();
         World world = at.getWorld();
         world.playSound(at, Sound.ENTITY_ELDER_GUARDIAN_HURT, 1, 1);
-        int bottom = Math.max(world.getMinHeight(), at.getBlockY() - 2);
-        int top = Math.min(world.getMaxHeight() - 1, at.getBlockY() + 2);
+        // Round up to keep partial floor blocks such as bottom slabs intact.
+        int feet = (int) Math.ceil(at.getY());
+        int bottom = Math.max(world.getMinHeight(), feet);
+        int top = Math.min(world.getMaxHeight() - 1, feet + 4);
         for (int x = at.getBlockX() - 2; x <= at.getBlockX() + 2; x++) {
             for (int z = at.getBlockZ() - 2; z <= at.getBlockZ() + 2; z++) {
                 for (int y = bottom; y <= top; y++) clear(player, world.getBlockAt(x, y, z));
@@ -65,19 +71,14 @@ final class Shovelry implements Listener {
 
     private void clear(Player player, Block block) {
         Material type = block.getType();
-        boolean remove = type == Material.WATER || type == Material.LAVA || type == Material.COBWEB;
+        if (type.isAir() || type == Material.REINFORCED_DEEPSLATE || type == Material.END_STONE
+                || type == Material.BEDROCK || type == Material.OBSIDIAN || type == Material.CRYING_OBSIDIAN
+                || locks.locked(block) || ArtifactBlocks.protectedAt(player, block)) return;
         var data = block.getBlockData();
-        if (!remove && !(data instanceof Waterlogged wet && wet.isWaterlogged())) return;
-        if (ArtifactBlocks.protectedAt(player, block)) return;
         BlockBreakEvent event = new BlockBreakEvent(block, player);
         event.setDropItems(false);
-        if (!event.callEvent() || !data.equals(block.getBlockData())) return;
-        if (remove) {
-            block.setType(Material.AIR);
-        } else {
-            ((Waterlogged) data).setWaterlogged(false);
-            block.setBlockData(data);
-        }
+        if (!event.callEvent() || !data.equals(block.getBlockData()) || locks.locked(block)) return;
+        block.setType(Material.AIR);
         block.getWorld().spawnParticle(Particle.SOUL_FIRE_FLAME,
                 block.getLocation().add(.5, .5, .5), 6, .25, .25, .25, .025);
     }

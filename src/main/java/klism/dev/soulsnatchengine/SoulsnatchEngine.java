@@ -33,7 +33,9 @@ public final class SoulsnatchEngine extends JavaPlugin {
         getCommand("soulgive").setExecutor(artifacts);
         getServer().getPluginManager().registerEvents(artifacts, this);
         getServer().getPluginManager().registerEvents(new ArrowDeflectCharm(), this);
-        getServer().getPluginManager().registerEvents(new Shovelry(), this);
+        getServer().getPluginManager().registerEvents(new Shovelry(locks), this);
+        staff = new StaffOfHeaven();
+        getServer().getPluginManager().registerEvents(staff, this);
         Jane jane = new Jane(this);
         getServer().getPluginManager().registerEvents(jane, this);
         blade = new XvbfBlade();
@@ -66,6 +68,7 @@ public final class SoulsnatchEngine extends JavaPlugin {
         getServer().getPluginManager().registerEvents(tags.pearls, this);
         getServer().getPluginManager().registerEvents(bodies, this);
         getServer().getScheduler().runTaskTimer(this, () -> {
+            staff.tick();
             jane.tick();
             blade.tick();
             axe.tick();
@@ -79,6 +82,7 @@ public final class SoulsnatchEngine extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (staff != null) staff.close();
         potions.close();
         if (blade != null) blade.close();
         if (ring != null) ring.close();
@@ -94,6 +98,7 @@ public final class SoulsnatchEngine extends JavaPlugin {
         }
     }
 
+    private StaffOfHeaven staff;
     private XvbfBlade blade;
     private RenionRing ring;
     private SoulUrns urns;

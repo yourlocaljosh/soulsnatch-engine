@@ -14,7 +14,7 @@ commands:
     usage: /locks
   soulgive:
     description: Give yourself a custom item for debugging
-    usage: /soulgive <certificate_of_blessing|attaxolotl_shield|drill|arrow_deflect_charm|renion_ring|selettolens_combo_sword|jane|vincents_sword|for_shovelry|junipers_axe>
+    usage: /soulgive <certificate_of_blessing|attaxolotl_shield|drill|arrow_deflect_charm|renion_ring|selettolens_combo_sword|jane|vincents_sword|souris_shovel|junipers_axe|staff_of_heaven>
     permission: soulsnatch.soulgive
   urn:
     description: Spawn urns, set their shrine or reset the objective

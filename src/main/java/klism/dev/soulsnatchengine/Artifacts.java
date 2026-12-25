@@ -32,17 +32,18 @@ final class Artifacts implements TabExecutor, Listener {
     private static final NamespacedKey ACTIVE = new NamespacedKey("soulsnatch-engine", "active");
     private static final Component LABEL = Component.text("ARTIFACT", NamedTextColor.DARK_RED, TextDecoration.BOLD)
             .decoration(TextDecoration.ITALIC, false);
-    private static final Map<String, Supplier<ItemStack>> ITEMS = Map.of(
-            "arrow_deflect_charm", ArrowDeflectCharm::create,
-            "selettolens_combo_sword", ComboSword::create,
-            "for_shovelry", Shovelry::create,
-            "junipers_axe", JuniperAxe::create,
-            "jane", Jane::create,
-            "vincents_sword", XvbfBlade::create,
-            "renion_ring", RenionRing::create,
-            "drill", Drill::create,
-            "certificate_of_blessing", Blessings::certificate,
-            "attaxolotl_shield", AttaxolotlShield::create);
+    private static final Map<String, Supplier<ItemStack>> ITEMS = Map.ofEntries(
+            Map.entry("arrow_deflect_charm", ArrowDeflectCharm::create),
+            Map.entry("selettolens_combo_sword", ComboSword::create),
+            Map.entry("souris_shovel", Shovelry::create),
+            Map.entry("junipers_axe", JuniperAxe::create),
+            Map.entry("staff_of_heaven", StaffOfHeaven::create),
+            Map.entry("jane", Jane::create),
+            Map.entry("vincents_sword", XvbfBlade::create),
+            Map.entry("renion_ring", RenionRing::create),
+            Map.entry("drill", Drill::create),
+            Map.entry("certificate_of_blessing", Blessings::certificate),
+            Map.entry("attaxolotl_shield", AttaxolotlShield::create));
     private static final List<Supplier<ItemStack>> POOL = List.copyOf(ITEMS.values());
 
     private final Map<Component, ItemStack> templates = new HashMap<>();
@@ -51,7 +52,9 @@ final class Artifacts implements TabExecutor, Listener {
         for (var factory : POOL) {
             ItemStack template = factory.get();
             templates.put(template.getItemMeta().itemName(), template);
-            if (XvbfBlade.isBlade(template)) {
+            if (Shovelry.isShovel(template)) {
+                templates.put(Component.text("For Shovelry!", NamedTextColor.BLUE, TextDecoration.BOLD), template);
+            } else if (XvbfBlade.isBlade(template)) {
                 templates.put(Component.text("xVBF's Blade", NamedTextColor.RED, TextDecoration.BOLD), template);
             }
         }
@@ -88,7 +91,11 @@ final class Artifacts implements TabExecutor, Listener {
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length != 1) return false;
         String id = args[0].toLowerCase(Locale.ROOT);
-        var factory = ITEMS.get(id.equals("xvbfs_blade") ? "vincents_sword" : id);
+        var factory = ITEMS.get(switch (id) {
+            case "xvbfs_blade" -> "vincents_sword";
+            case "for_shovelry" -> "souris_shovel";
+            default -> id;
+        });
         if (factory == null) return false;
         if (sender instanceof Player player) UrnRewards.give(player, factory.get());
         else sender.sendMessage("Only players can receive an artifact.");
