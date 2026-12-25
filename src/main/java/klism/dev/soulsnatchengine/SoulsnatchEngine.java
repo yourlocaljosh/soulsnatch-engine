@@ -19,6 +19,7 @@ public final class SoulsnatchEngine extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new NetheriteScrap(this, kits), this);
         BarrelLocks locks = new BarrelLocks(store);
         getCommand("locks").setExecutor(locks);
+        getCommand("lockbypassmode").setExecutor(locks);
         getServer().getPluginManager().registerEvents(locks, this);
         Drill drills = new Drill(locks);
         getServer().getPluginManager().registerEvents(drills, this);
@@ -44,9 +45,9 @@ public final class SoulsnatchEngine extends JavaPlugin {
         getServer().getPluginManager().registerEvents(blessings, this);
         protection = new RespawnProtection(bodies, souls);
         getServer().getPluginManager().registerEvents(protection, this);
-        CombatTags tags = new CombatTags(souls, bodies, protection);
-        souls.start(tags);
         urns = new SoulUrns(this, souls);
+        CombatTags tags = new CombatTags(souls, bodies, protection, urns);
+        souls.start(tags);
         getCommand("urn").setExecutor(urns);
         getServer().getPluginManager().registerEvents(urns, this);
         getServer().getScheduler().runTaskTimer(this, urns::tick, 1, 1);

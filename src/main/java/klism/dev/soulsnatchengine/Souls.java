@@ -27,11 +27,13 @@ import static net.kyori.adventure.text.Component.text;
 import static net.kyori.adventure.text.format.NamedTextColor.*;
 
 final class Souls implements Listener, CommandExecutor {
+    private static final int LEADERBOARD_SIZE = 10;
+    private static final Component LEADERBOARD_TITLE = text("SOULS LEADERBOARD", YELLOW, TextDecoration.BOLD);
     static final Component SNATCH = text("SOULSNATCH!", DARK_PURPLE, TextDecoration.BOLD);
     private final SoulStore store;
     private final Kits kits;
     private final Scoreboard board = Bukkit.getScoreboardManager().getNewScoreboard();
-    private final Objective sidebar = board.registerNewObjective("touls", Criteria.DUMMY, text("TOULS", DARK_AQUA, TextDecoration.BOLD));
+    private final Objective sidebar = board.registerNewObjective("touls", Criteria.DUMMY, LEADERBOARD_TITLE);
     private final Objective below = board.registerNewObjective("souls", Criteria.DUMMY, Component.empty());
     private List<Account> ranks = List.of();
     private CombatTags tags;
@@ -89,17 +91,24 @@ final class Souls implements Listener, CommandExecutor {
         return a == null ? 10 : a.souls;
     }
 
+    private Component leaderboardRow(int index, boolean chat) {
+        Account account = ranks.get(index);
+        boolean top = index < 3;
+        String prefix = chat && top ? "TOUL " : "";
+        String line = (index + 1) + ". " + prefix + account.name + (chat ? " " : "  ") + account.souls;
+        return text(line, top ? DARK_AQUA : GRAY).decoration(TextDecoration.BOLD, top);
+    }
+
     private void refresh() {
         ranks = store.players.values().stream()
                 .sorted(Comparator.comparingInt((Account a) -> a.souls).reversed()
                         .thenComparing(a -> a.name, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(a -> a.id)).toList();
         kits.bells.update(topThree());
-        for (int i = 0; i < Math.min(5, ranks.size()); i++) {
-            Account a = ranks.get(i);
+        for (int i = 0; i < Math.min(LEADERBOARD_SIZE, ranks.size()); i++) {
             Score row = sidebar.getScore("rank" + i);
-            row.setScore(5 - i);
-            row.customName(text((i + 1) + ". " + a.name + "  " + a.souls, i < 3 && a.souls > 10 ? WHITE : GRAY));
+            row.setScore(LEADERBOARD_SIZE - i);
+            row.customName(leaderboardRow(i, false));
         }
         for (Player player : Bukkit.getOnlinePlayers()) {
             String name = player.getName();
@@ -386,11 +395,9 @@ final class Souls implements Listener, CommandExecutor {
                 sender.sendMessage(text(account.name + " now has " + balance + " souls.", GREEN));
             }
             case "touls" -> {
-                sender.sendMessage(text("TOULS", DARK_AQUA, TextDecoration.BOLD));
-                for (int i = 0; i < Math.min(10, ranks.size()); i++) {
-                    Account a = ranks.get(i);
-                    String line = (i + 1) + ". " + a.name + " - " + a.souls;
-                    sender.sendMessage(i < 3 && a.souls > 10 ? text(line, WHITE, TextDecoration.BOLD) : text(line, GRAY));
+                sender.sendMessage(LEADERBOARD_TITLE);
+                for (int i = 0; i < Math.min(LEADERBOARD_SIZE, ranks.size()); i++) {
+                    sender.sendMessage(leaderboardRow(i, true));
                 }
             }
             case "bouls" -> {

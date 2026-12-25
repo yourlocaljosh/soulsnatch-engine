@@ -2,6 +2,7 @@ package klism.dev.soulsnatchengine;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
@@ -36,14 +37,23 @@ final class Artifacts implements TabExecutor, Listener {
             "for_shovelry", Shovelry::create,
             "junipers_axe", JuniperAxe::create,
             "jane", Jane::create,
-            "xvbfs_blade", XvbfBlade::create,
+            "vincents_sword", XvbfBlade::create,
             "renion_ring", RenionRing::create,
             "drill", Drill::create,
             "certificate_of_blessing", Blessings::certificate,
             "attaxolotl_shield", AttaxolotlShield::create);
     private static final List<Supplier<ItemStack>> POOL = List.copyOf(ITEMS.values());
 
+    private final Map<Component, ItemStack> templates = new HashMap<>();
+
     Artifacts() {
+        for (var factory : POOL) {
+            ItemStack template = factory.get();
+            templates.put(template.getItemMeta().itemName(), template);
+            if (XvbfBlade.isBlade(template)) {
+                templates.put(Component.text("xVBF's Blade", NamedTextColor.RED, TextDecoration.BOLD), template);
+            }
+        }
         Bukkit.getOnlinePlayers().forEach(player -> upgrade(player.getInventory()));
     }
 
@@ -67,7 +77,8 @@ final class Artifacts implements TabExecutor, Listener {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length != 1) return false;
-        var factory = ITEMS.get(args[0].toLowerCase(Locale.ROOT));
+        String id = args[0].toLowerCase(Locale.ROOT);
+        var factory = ITEMS.get(id.equals("xvbfs_blade") ? "vincents_sword" : id);
         if (factory == null) return false;
         if (sender instanceof Player player) UrnRewards.give(player, factory.get());
         else sender.sendMessage("Only players can receive an artifact.");
@@ -80,28 +91,35 @@ final class Artifacts implements TabExecutor, Listener {
                 .filter(id -> id.startsWith(args[0].toLowerCase(Locale.ROOT))).sorted().toList() : List.of();
     }
 
-    private static boolean upgrade(ItemStack item) {
+    private boolean upgrade(ItemStack item) {
         if (item == null || item.isEmpty()) return false;
         boolean marked = item.getPersistentDataContainer().has(KEY, PersistentDataType.BOOLEAN);
         if (!marked && !(item.getType() == Material.LIGHT_GRAY_DYE && Blessings.certificate(item))) return false;
-        var lore = item.lore();
-        if (marked && lore != null && lore.contains(LABEL)) return false;
+        var meta = item.getItemMeta();
+        var template = templates.get(meta.itemName());
+        if (template == null || template.getType() != item.getType()) return false;
+
+        // Replace the stock description through ARTIFACT, preserving BLESSED and other suffixes.
+        var lore = meta.lore();
+        var updated = new ArrayList<>(template.lore());
         if (lore != null) {
             for (int i = 0; i < lore.size(); i++) {
                 if (lore.get(i) instanceof TextComponent line && line.content().equals("ARTIFACT")) {
-                    var updated = new ArrayList<>(lore);
-                    updated.set(i, LABEL);
-                    item.lore(updated);
-                    item.editPersistentDataContainer(data -> data.set(KEY, PersistentDataType.BOOLEAN, true));
-                    return true;
+                    updated.addAll(lore.subList(i + 1, lore.size()));
+                    break;
                 }
             }
         }
-        mark(item);
+        Component name = template.getItemMeta().itemName();
+        if (marked && updated.equals(lore) && name.equals(meta.itemName())) return false;
+        meta.itemName(name);
+        meta.lore(updated);
+        meta.getPersistentDataContainer().set(KEY, PersistentDataType.BOOLEAN, true);
+        item.setItemMeta(meta);
         return true;
     }
 
-    private static void upgrade(Inventory inventory) {
+    private void upgrade(Inventory inventory) {
         for (int slot = 0; slot < inventory.getSize(); slot++) {
             ItemStack item = inventory.getItem(slot);
             if (upgrade(item)) inventory.setItem(slot, item);

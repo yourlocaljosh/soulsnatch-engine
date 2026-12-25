@@ -5,12 +5,16 @@ main: klism.dev.soulsnatchengine.SoulsnatchEngine
 api-version: '26.4'
 load: POSTWORLD
 commands:
+  lockbypassmode:
+    description: Toggle operator access to locked barrels
+    usage: /lockbypassmode
+    permission: soulsnatch.lockbypassmode
   locks:
     description: List your locked barrels by world and coordinates
     usage: /locks
   soulgive:
     description: Give yourself a custom item for debugging
-    usage: /soulgive <certificate_of_blessing|attaxolotl_shield|drill|arrow_deflect_charm|renion_ring|selettolens_combo_sword|jane|xvbfs_blade|for_shovelry|junipers_axe>
+    usage: /soulgive <certificate_of_blessing|attaxolotl_shield|drill|arrow_deflect_charm|renion_ring|selettolens_combo_sword|jane|vincents_sword|for_shovelry|junipers_axe>
     permission: soulsnatch.soulgive
   urn:
     description: Spawn urns, set their shrine or reset the objective
@@ -34,7 +38,7 @@ commands:
     permission: soulsnatch.resetkitcooldown
   kit:
     description: List kits or claim a kit
-    usage: /kit [lock|grind]
+    usage: /kit [sotw|lock|grind]
   touls:
     description: Show the top ten soul balances
   bouls:
@@ -48,6 +52,8 @@ commands:
   bookofdeath:
     description: Browse the history of player kills
 permissions:
+  soulsnatch.lockbypassmode:
+    default: op
   soulsnatch.removepacified:
     default: op
   soulsnatch.removeinvincibility:

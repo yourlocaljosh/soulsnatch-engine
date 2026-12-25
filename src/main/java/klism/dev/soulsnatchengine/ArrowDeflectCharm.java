@@ -5,6 +5,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.Sound;
 import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Arrow;
 import org.bukkit.entity.Player;
@@ -30,9 +31,7 @@ final class ArrowDeflectCharm implements Listener {
         item.editMeta(meta -> {
             meta.itemName(Component.text("Arrow Deflect Charm", GREEN, BOLD));
             meta.addEnchant(Enchantment.UNBREAKING, 1, true);
-            meta.lore(List.of(
-                    Component.text("80% chance to negate an arrow", GRAY).decoration(ITALIC, false),
-                    Component.text(" using 1 durability.", GRAY).decoration(ITALIC, false)));
+            meta.lore(List.of(Component.text("80% chance to negate an arrow using 1 durability.", GRAY).decoration(ITALIC, false)));
             meta.getPersistentDataContainer().set(KEY, PersistentDataType.BOOLEAN, true);
         });
         return Artifacts.mark(item);
@@ -54,6 +53,7 @@ final class ArrowDeflectCharm implements Listener {
             if (!isCharm(item)) continue;
             event.setCancelled(true);
             event.getEntity().remove();
+            player.playSound(player.getLocation(), Sound.BLOCK_ANVIL_LAND, 1, 1);
 
             // Absorption always costs exactly one point, regardless of Unbreaking.
             Damageable meta = (Damageable) item.getItemMeta();

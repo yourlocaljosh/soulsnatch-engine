@@ -55,9 +55,7 @@ final class ComboSword implements Listener {
         ItemStack item = ItemStack.of(Material.DIAMOND_SWORD);
         item.editMeta(meta -> {
             meta.itemName(text("Selettolen's Combo Sword", GREEN, BOLD));
-            meta.lore(List.of(
-                    text("Every 3rd combo hit begins auto crit", GRAY).decoration(ITALIC, false),
-                    text(" until the combo is broken.", GRAY).decoration(ITALIC, false)));
+            meta.lore(List.of(text("Every 3rd combo hit begins auto crit until the combo is broken.", GRAY).decoration(ITALIC, false)));
             meta.getPersistentDataContainer().set(KEY, PersistentDataType.BOOLEAN, true);
         });
         return Artifacts.mark(item);

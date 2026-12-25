@@ -34,9 +34,7 @@ final class AttaxolotlShield implements Listener {
         item.editMeta(meta -> {
             meta.getPersistentDataContainer().set(KEY, PersistentDataType.BOOLEAN, true);
             meta.itemName(Component.text("Attaxolotl's Shield", DARK_RED, TextDecoration.BOLD));
-            meta.lore(List.of(line("You don't need to aim with this"),
-                    line("shield! 1 second cooldown on 360"),
-                    line("protect, otherwise a normal shield.")));
+            meta.lore(List.of(line("You don't need to aim with this shield! 1 second cooldown on 360 protect, otherwise a normal shield.")));
         });
         return Artifacts.mark(item);
     }

@@ -21,7 +21,7 @@ final class XvbfBlade implements Listener {
     private static final NamespacedKey KEY = new NamespacedKey("soulsnatch-engine", "xvbfs_blade");
     private static final NamespacedKey COPY = new NamespacedKey("soulsnatch-engine", "blade_copy");
     private static final NamespacedKey SAVED = new NamespacedKey("soulsnatch-engine", "blade_offhand");
-    static final AbilityCooldown COOLDOWN = new AbilityCooldown(KEY, "xVBF's Blade", Duration.ofMinutes(5));
+    static final AbilityCooldown COOLDOWN = new AbilityCooldown(KEY, "Vincent's Sword", Duration.ofMinutes(2));
     private final Map<Player, Buff> active = new HashMap<>();
 
     private static final class Buff {
@@ -36,11 +36,9 @@ final class XvbfBlade implements Listener {
     static ItemStack create() {
         ItemStack item = ItemStack.of(Material.DIAMOND_SWORD);
         item.editMeta(meta -> {
-            meta.itemName(text("xVBF's Blade", RED, BOLD));
+            meta.itemName(text("Vincent's Sword", RED, BOLD));
             meta.lore(List.of(
-                    text("Activate increased attack speed and", GRAY).decoration(ITALIC, false),
-                    text(" crits on every 2nd hit, disables shielding", GRAY).decoration(ITALIC, false),
-                    text(" for 15 seconds. 5 minute cooldown.", GRAY).decoration(ITALIC, false)));
+                    text("Activate increased attack speed and crits on every 2nd hit, disables shielding for 15 seconds. 2 minute cooldown.", GRAY).decoration(ITALIC, false)));
             meta.getPersistentDataContainer().set(KEY, BOOLEAN, true);
         });
         return Artifacts.mark(item);

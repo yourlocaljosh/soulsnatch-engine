@@ -16,11 +16,11 @@ import static org.bukkit.event.entity.EntityDamageEvent.DamageModifier.*;
 import static org.bukkit.persistence.PersistentDataType.*;
 
 final class Jane implements Listener {
-    private static final NamespacedKey SHOTS = new NamespacedKey("soulsnatch-engine", "jane_shots");
+    // Retain the original key so previously issued crossbows still work.
+    private static final NamespacedKey JANE = new NamespacedKey("soulsnatch-engine", "jane_shots");
     private static final NamespacedKey SHOOTER = new NamespacedKey("soulsnatch-engine", "jane_shooter");
     private final SoulsnatchEngine plugin;
-    private final Set<AbstractArrow> trails = new HashSet<>();
-    private final Map<UUID, Boolean> volleys = new HashMap<>();
+    private final Set<Projectile> trails = new HashSet<>();
     private final Set<Echo> pending = new HashSet<>();
     private Echo repeating;
 
@@ -34,10 +34,8 @@ final class Jane implements Listener {
         ItemStack item = ItemStack.of(Material.CROSSBOW);
         item.editMeta(meta -> {
             meta.itemName(text("Jane!", DARK_RED, BOLD));
-            meta.lore(List.of(
-                    text("Every 3rd shot inflicts a second", GRAY).decoration(ITALIC, false),
-                    text(" tick of damage 1 second later.", GRAY).decoration(ITALIC, false)));
-            meta.getPersistentDataContainer().set(SHOTS, INTEGER, 0);
+            meta.lore(List.of(text("Every shot inflicts a second tick of damage 1 second later.", GRAY).decoration(ITALIC, false)));
+            meta.getPersistentDataContainer().set(JANE, INTEGER, 0);
         });
         return Artifacts.mark(item);
     }
@@ -46,25 +44,16 @@ final class Jane implements Listener {
     public void shoot(EntityShootBowEvent event) {
         ItemStack bow = event.getBow();
         if (!(event.getEntity() instanceof Player player) || bow == null || bow.getType() != Material.CROSSBOW) return;
-        Integer count = bow.getPersistentDataContainer().get(SHOTS, INTEGER);
-        if (count == null) return;
-        // Multishot emits a shoot event per projectile in the same tick.
-        boolean third = volleys.computeIfAbsent(player.getUniqueId(), id -> {
-            int next = (count + 1) % 3;
-            bow.editPersistentDataContainer(data -> data.set(SHOTS, INTEGER, next));
-            return next == 0;
-        });
-        if (third && event.getProjectile() instanceof AbstractArrow arrow) {
-            arrow.getPersistentDataContainer().set(SHOOTER, STRING, player.getName());
-            trails.add(arrow);
-        }
+        if (!bow.getPersistentDataContainer().has(JANE, INTEGER)
+                || !(event.getProjectile() instanceof Projectile projectile)) return;
+        projectile.getPersistentDataContainer().set(SHOOTER, STRING, player.getName());
+        trails.add(projectile);
     }
 
     void tick() {
-        volleys.clear();
-        trails.removeIf(arrow -> !arrow.isValid() || arrow.isInBlock());
-        for (AbstractArrow arrow : trails) {
-            arrow.getWorld().spawnParticle(Particle.DRIPPING_LAVA, arrow.getLocation(), 3, .06, .06, .06, 0);
+        trails.removeIf(shot -> !shot.isValid() || (shot instanceof AbstractArrow arrow && arrow.isInBlock()));
+        for (Projectile shot : trails) {
+            shot.getWorld().spawnParticle(Particle.DRIPPING_LAVA, shot.getLocation(), 3, .06, .06, .06, 0);
         }
     }
 
@@ -85,7 +74,7 @@ final class Jane implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void hit(EntityDamageByEntityEvent event) {
-        if (!(event.getDamager() instanceof AbstractArrow arrow)
+        if (!(event.getDamager() instanceof Projectile arrow)
                 || !(event.getEntity() instanceof LivingEntity victim) || amount(event) <= 0) return;
         if (repeating != null && victim.equals(repeating.victim())
                 && arrow.equals(repeating.source().getDirectEntity())) {

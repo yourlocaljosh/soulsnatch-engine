@@ -281,6 +281,14 @@ final class SoulUrns implements Listener, TabExecutor {
         save();
     }
 
+    Component deliveryDistance(Player player) {
+        Urn urn = carried.get(player.getUniqueId());
+        if (urn == null || !matches(player, urn)) return null;
+        if (shrine == null || !player.getWorld().equals(shrine.getWorld())) return text("-1m", YELLOW);
+        long meters = Math.round(player.getLocation().toBlockLocation().distance(shrine));
+        return text(meters + "m", YELLOW);
+    }
+
     private boolean atShrine(Location here) {
         return shrine != null && shrine.getWorld().equals(here.getWorld())
                 && here.getBlockX() == shrine.getBlockX() && here.getBlockY() == shrine.getBlockY()

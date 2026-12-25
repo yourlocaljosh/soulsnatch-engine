@@ -1,6 +1,8 @@
 package klism.dev.soulsnatchengine;
 
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import klism.dev.soulsnatchengine.SoulStore.BarrelPos;
 import net.kyori.adventure.text.Component;
@@ -13,6 +15,7 @@ import org.bukkit.command.Command;
 import org.bukkit.command.CommandExecutor;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.HumanEntity;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
@@ -24,6 +27,7 @@ import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -37,9 +41,19 @@ final class BarrelLocks implements Listener, CommandExecutor {
             "You can't lock this barrel. Barrels can't be next to each other and must be empty to lock.", DARK_RED);
     private static final Material SKULL = Material.WITHER_SKELETON_SKULL;
     private final SoulStore store;
+    private final Set<UUID> bypass = new HashSet<>();
 
     BarrelLocks(SoulStore store) {
         this.store = store;
+    }
+
+    private boolean allowed(HumanEntity player, UUID owner) {
+        return owner.equals(player.getUniqueId()) || (bypass.contains(player.getUniqueId()) && player.isOp());
+    }
+
+    @EventHandler
+    public void quit(PlayerQuitEvent event) {
+        bypass.remove(event.getPlayer().getUniqueId());
     }
 
     private static BarrelPos position(Block block) {
@@ -83,7 +97,7 @@ final class BarrelLocks implements Listener, CommandExecutor {
             inventory.setItem(hand, skull.clone().subtract());
             for (var viewer : List.copyOf(contents.getViewers())) viewer.closeInventory();
             player.sendMessage(text("Locked barrel at " + pos.coordinates(), GREEN));
-        } else if (owner != null && !owner.equals(player.getUniqueId()) && !player.isSneaking()) {
+        } else if (owner != null && !allowed(player, owner) && !player.isSneaking()) {
             event.setCancelled(true);
             if (event.getHand() == EquipmentSlot.HAND) player.sendMessage(LOCKED);
         }
@@ -98,7 +112,7 @@ final class BarrelLocks implements Listener, CommandExecutor {
     @EventHandler(ignoreCancelled = true)
     public void open(InventoryOpenEvent event) {
         UUID owner = owner(event.getInventory());
-        if (owner != null && !owner.equals(event.getPlayer().getUniqueId())) {
+        if (owner != null && !allowed(event.getPlayer(), owner)) {
             event.setCancelled(true);
             event.getPlayer().sendMessage(LOCKED);
         }
@@ -116,7 +130,7 @@ final class BarrelLocks implements Listener, CommandExecutor {
         BarrelPos pos = position(block);
         UUID owner = store.locks.get(pos);
         if (owner == null) return;
-        if (!owner.equals(event.getPlayer().getUniqueId())) {
+        if (!allowed(event.getPlayer(), owner)) {
             event.setCancelled(true);
             event.getPlayer().sendMessage(LOCKED);
             return;
@@ -144,6 +158,21 @@ final class BarrelLocks implements Listener, CommandExecutor {
         if (args.length != 0) return false;
         if (!(sender instanceof Player player)) {
             sender.sendMessage("Only players have barrel locks.");
+            return true;
+        }
+        if (command.getName().equals("lockbypassmode")) {
+            if (!player.isOp()) {
+                player.sendMessage(text("Only operators can bypass barrel locks.", RED));
+                return true;
+            }
+            if (bypass.add(player.getUniqueId())) {
+                player.sendMessage(text("Lock bypass enabled.", GREEN));
+            } else {
+                bypass.remove(player.getUniqueId());
+                UUID owner = owner(player.getOpenInventory().getTopInventory());
+                if (owner != null && !allowed(player, owner)) player.closeInventory();
+                player.sendMessage(text("Lock bypass disabled.", GRAY));
+            }
             return true;
         }
         var positions = store.locks.entrySet().stream()

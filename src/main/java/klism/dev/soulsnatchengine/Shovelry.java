@@ -29,9 +29,7 @@ final class Shovelry implements Listener {
         shovel.editMeta(meta -> {
             meta.itemName(text("For Shovelry!", BLUE, BOLD));
             meta.lore(List.of(
-                    text("Shovel with identical stats as a sword!", GRAY).decoration(ITALIC, false),
-                    text(" Right click to clear obstacles around you.", GRAY).decoration(ITALIC, false),
-                    text(" 3 minute cooldown", GRAY).decoration(ITALIC, false)));
+                    text("Shovel with identical stats as a sword! Right click to clear obstacles around you. 3 minute cooldown", GRAY).decoration(ITALIC, false)));
             meta.getPersistentDataContainer().set(KEY, PersistentDataType.BOOLEAN, true);
         });
         shovel.addUnsafeEnchantment(SHARPNESS, 5);

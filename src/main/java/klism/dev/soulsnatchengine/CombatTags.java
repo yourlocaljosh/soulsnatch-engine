@@ -23,8 +23,10 @@ final class CombatTags implements Listener {
     private final RespawnProtection protection;
     private final Souls souls;
     private final LogoutBodies bodies;
+    private final SoulUrns urns;
 
-    CombatTags(Souls souls, LogoutBodies bodies, RespawnProtection protection) {
+    CombatTags(Souls souls, LogoutBodies bodies, RespawnProtection protection, SoulUrns urns) {
+        this.urns = urns;
         this.protection = protection;
         this.souls = souls;
         this.bodies = bodies;
@@ -76,7 +78,10 @@ final class CombatTags implements Listener {
         var inventory = player.getInventory();
         Component held = heldStatus(player, inventory.getItemInMainHand());
         if (held == null) held = heldStatus(player, inventory.getItemInOffHand());
-        player.sendActionBar(held == null ? bar : held);
+        if (held != null) bar = held;
+        Component distance = urns.deliveryDistance(player);
+        if (distance != null) bar = bar.append(divider).append(distance);
+        player.sendActionBar(bar);
     }
 
     private Component heldStatus(Player player, org.bukkit.inventory.ItemStack item) {

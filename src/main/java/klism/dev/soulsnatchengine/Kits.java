@@ -36,6 +36,8 @@ final class Kits implements TabExecutor {
         this.bells = bells;
         grindKey = new NamespacedKey(plugin, "kit_grind");
         kits = List.of(
+                new Kit("SOTW", new NamespacedKey(plugin, "kit_sotw"), Duration.ofHours(9_999),
+                        Kits::sotw, 0),
                 new Kit("Lock", new NamespacedKey(plugin, "kit_lock"), Duration.ofHours(120),
                         () -> new ItemStack[]{ItemStack.of(Material.BARREL),
                                 ItemStack.of(Material.WITHER_SKELETON_SKULL)}, 0),
@@ -49,6 +51,15 @@ final class Kits implements TabExecutor {
 
     void reset(Player player) {
         for (Kit kit : kits) player.getPersistentDataContainer().remove(kit.key());
+    }
+
+    private static ItemStack[] sotw() {
+        ItemStack boots = ItemStack.of(Material.LEATHER_BOOTS);
+        boots.addEnchantment(Enchantment.FEATHER_FALLING, 4);
+        ItemStack helmet = ItemStack.of(Material.GOLDEN_HELMET);
+        helmet.addEnchantment(Enchantment.RESPIRATION, 3);
+        helmet.addEnchantment(Enchantment.AQUA_AFFINITY, 1);
+        return new ItemStack[]{boots, helmet, PlayerGuide.create()};
     }
 
     private static ItemStack[] grind() {
