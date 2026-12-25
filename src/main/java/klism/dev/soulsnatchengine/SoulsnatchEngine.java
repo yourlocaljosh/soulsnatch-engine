@@ -13,16 +13,32 @@ public final class SoulsnatchEngine extends JavaPlugin {
             throw new IllegalStateException("Cannot open soul database", error);
         }
         potions.register(this);
-        Kits kits = new Kits(this);
+        ToulAbility bells = new ToulAbility(this);
+        getServer().getPluginManager().registerEvents(bells, this);
+        Kits kits = new Kits(this, bells);
+        getServer().getPluginManager().registerEvents(new NetheriteScrap(this, kits), this);
         BarrelLocks locks = new BarrelLocks(store);
         getCommand("locks").setExecutor(locks);
         getServer().getPluginManager().registerEvents(locks, this);
+        Drill drills = new Drill(locks);
+        getServer().getPluginManager().registerEvents(drills, this);
         Souls souls = new Souls(store, kits);
+        ring = new RenionRing(this, souls);
+        getServer().getPluginManager().registerEvents(ring, this);
         bodies = new LogoutBodies(this, souls);
         Blessings blessings = new Blessings(bodies);
         Artifacts artifacts = new Artifacts();
         getCommand("soulgive").setExecutor(artifacts);
         getServer().getPluginManager().registerEvents(artifacts, this);
+        getServer().getPluginManager().registerEvents(new ArrowDeflectCharm(), this);
+        getServer().getPluginManager().registerEvents(new Shovelry(), this);
+        Jane jane = new Jane(this);
+        getServer().getPluginManager().registerEvents(jane, this);
+        blade = new XvbfBlade();
+        getServer().getPluginManager().registerEvents(blade, this);
+        JuniperAxe axe = new JuniperAxe();
+        getServer().getPluginManager().registerEvents(axe, this);
+        getServer().getPluginManager().registerEvents(new ComboSword(blade, axe), this);
         AttaxolotlShield shield = new AttaxolotlShield();
         getServer().getPluginManager().registerEvents(shield, this);
         getServer().getPluginManager().registerEvents(blessings, this);
@@ -40,13 +56,18 @@ public final class SoulsnatchEngine extends JavaPlugin {
         getCommand("bookofdeath").setExecutor(book);
         getCommand("kit").setExecutor(kits);
         for (String name : java.util.List.of("touls", "bouls", "logtouls", "soulstats",
-                "modifysouls", "resetkitcooldown")) {
+                "modifysouls", "resetkitcooldown", "removepacified", "removeinvincibility")) {
             getCommand(name).setExecutor(souls);
         }
         getServer().getScheduler().runTaskTimer(this, souls::checkpointProtection, 600, 600);
         getServer().getPluginManager().registerEvents(tags, this);
         getServer().getPluginManager().registerEvents(bodies, this);
         getServer().getScheduler().runTaskTimer(this, () -> {
+            jane.tick();
+            blade.tick();
+            axe.tick();
+            ring.tick();
+            drills.tick();
             shield.tick();
             tags.tick();
             bodies.tick();
@@ -56,6 +77,8 @@ public final class SoulsnatchEngine extends JavaPlugin {
     @Override
     public void onDisable() {
         potions.close();
+        if (blade != null) blade.close();
+        if (ring != null) ring.close();
         if (urns != null) urns.close();
         if (protection != null) protection.close();
         if (bodies != null) bodies.close();
@@ -68,6 +91,8 @@ public final class SoulsnatchEngine extends JavaPlugin {
         }
     }
 
+    private XvbfBlade blade;
+    private RenionRing ring;
     private SoulUrns urns;
     private LogoutBodies bodies;
     private SoulStore store;

@@ -10,12 +10,20 @@ commands:
     usage: /locks
   soulgive:
     description: Give yourself a custom item for debugging
-    usage: /soulgive <certificate_of_blessing|attaxolotl_shield>
+    usage: /soulgive <certificate_of_blessing|attaxolotl_shield|drill|arrow_deflect_charm|renion_ring|selettolens_combo_sword|jane|xvbfs_blade|for_shovelry|junipers_axe>
     permission: soulsnatch.soulgive
   urn:
     description: Spawn urns, set their shrine or reset the objective
     usage: /urn spawn [soul|gear] [value] | /urn spawn artifact | /urn end <x> <y> <z> | /urn reset
     permission: soulsnatch.urn
+  removepacified:
+    description: Clear pacification for yourself or a player
+    usage: /removepacified [player]
+    permission: soulsnatch.removepacified
+  removeinvincibility:
+    description: Clear invincibility for yourself or a player
+    usage: /removeinvincibility [player]
+    permission: soulsnatch.removeinvincibility
   modifysouls:
     description: Set or adjust a player's soul balance
     usage: /modifysouls <set|add> <player> <amount>
@@ -40,6 +48,10 @@ commands:
   bookofdeath:
     description: Browse the history of player kills
 permissions:
+  soulsnatch.removepacified:
+    default: op
+  soulsnatch.removeinvincibility:
+    default: op
   soulsnatch.soulgive:
     default: op
   soulsnatch.urn:

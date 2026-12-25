@@ -125,7 +125,7 @@ final class BarrelLocks implements Listener, CommandExecutor {
         block.getWorld().dropItemNaturally(block.getLocation(), ItemStack.of(SKULL));
     }
 
-    private boolean locked(Block block) {
+    boolean locked(Block block) {
         return block.getType() == Material.BARREL && store.locks.containsKey(position(block));
     }
 

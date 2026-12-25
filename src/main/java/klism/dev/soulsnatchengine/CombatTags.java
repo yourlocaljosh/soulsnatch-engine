@@ -72,7 +72,20 @@ final class CombatTags implements Listener {
                     ? Component.text("IN COMBAT - " + ((ticks + 19) / 20) + "s", NamedTextColor.RED)
                     : Component.text("OUT OF COMBAT", NamedTextColor.GREEN));
         }
-        player.sendActionBar(protection.status(player, bar, divider));
+        bar = protection.status(player, bar, divider);
+        var inventory = player.getInventory();
+        Component held = heldStatus(player, inventory.getItemInMainHand());
+        if (held == null) held = heldStatus(player, inventory.getItemInOffHand());
+        player.sendActionBar(held == null ? bar : held);
+    }
+
+    private Component heldStatus(Player player, org.bukkit.inventory.ItemStack item) {
+        if (Shovelry.isShovel(item)) return Shovelry.COOLDOWN.timer(player);
+        if (XvbfBlade.isBlade(item)) return XvbfBlade.COOLDOWN.timer(player);
+        if (RenionRing.isRing(item)) return RenionRing.COOLDOWN.timer(player);
+        if (ToulAbility.isBell(item)) return ToulAbility.COOLDOWN.timer(player);
+        int depth = Drill.depth(item);
+        return depth >= 0 ? Drill.status(depth) : null;
     }
 
     private int pulse;

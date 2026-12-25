@@ -10,7 +10,7 @@ final class SoulStore implements AutoCloseable {
         String name;
         int souls = 10, kills, deaths, daily;
         long gained, lost;
-        int pacifiedTicks, regenTicks;
+        int pacifiedTicks, invincibleTicks, regenTicks;
         boolean rewardDue, resetKits;
 
         Account(UUID id, String name) {
@@ -103,6 +103,15 @@ final class SoulStore implements AutoCloseable {
                 db.commit();
                 db.setAutoCommit(true);
             }
+            if (version < 5) {
+                db.setAutoCommit(false);
+                sql.executeUpdate("ALTER TABLE players ADD COLUMN invincibleTicks INTEGER NOT NULL DEFAULT 0");
+                // Previously the first minute of a 15-minute pacification was invincible.
+                sql.executeUpdate("UPDATE players SET invincibleTicks = MAX(0, pacifiedTicks - 16800)");
+                sql.execute("PRAGMA user_version = 5");
+                db.commit();
+                db.setAutoCommit(true);
+            }
             try (ResultSet rows = sql.executeQuery("SELECT * FROM players")) {
                 while (rows.next()) {
                     Account a = new Account(UUID.fromString(rows.getString("id")), rows.getString("name"));
@@ -113,6 +122,7 @@ final class SoulStore implements AutoCloseable {
                     a.deaths = rows.getInt("deaths");
                     a.daily = rows.getInt("daily");
                     a.pacifiedTicks = rows.getInt("pacifiedTicks");
+                    a.invincibleTicks = rows.getInt("invincibleTicks");
                     a.regenTicks = rows.getInt("regenTicks");
                     a.resetKits = rows.getBoolean("resetKits");
                     a.rewardDue = rows.getBoolean("rewardDue");
@@ -179,7 +189,7 @@ final class SoulStore implements AutoCloseable {
         try {
             db.setAutoCommit(false);
             try (PreparedStatement update = db.prepareStatement(
-                    "INSERT OR REPLACE INTO players VALUES (?,?,?,?,?,?,?,?,?,?,?,?)")) {
+                    "INSERT OR REPLACE INTO players VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")) {
                 for (Account a : accounts) {
                     update.setString(1, a.id.toString());
                     update.setString(2, a.name);
@@ -193,6 +203,7 @@ final class SoulStore implements AutoCloseable {
                     update.setBoolean(10, a.rewardDue);
                     update.setInt(11, a.regenTicks);
                     update.setBoolean(12, a.resetKits);
+                    update.setInt(13, a.invincibleTicks);
                     update.addBatch();
                 }
                 update.executeBatch();

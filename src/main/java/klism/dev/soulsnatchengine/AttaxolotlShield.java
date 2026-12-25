@@ -100,7 +100,7 @@ final class AttaxolotlShield implements Listener {
             at.add(incoming.multiply(.55));
         }
         item.resetData(BLOCKS_ATTACKS);
-        cooldowns.put(player.getUniqueId(), Bukkit.getCurrentTick() + 60);
+        cooldowns.put(player.getUniqueId(), Bukkit.getCurrentTick() + 20);
         at.add(0, player.getHeight() * .65, 0);
         player.getWorld().playSound(at, Sound.BLOCK_ICE_CRYSTAL_BREAK, 1, 1);
         player.getWorld().spawnParticle(Particle.ANGRY_VILLAGER, at, 2, .12, .12, .12, 0);

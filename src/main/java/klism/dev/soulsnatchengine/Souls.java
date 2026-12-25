@@ -8,6 +8,7 @@ import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Particle;
+import org.bukkit.Sound;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.command.*;
 import org.bukkit.damage.DamageSource;
@@ -64,6 +65,7 @@ final class Souls implements Listener, CommandExecutor {
         store.save(List.of(a), null);
         player.setScoreboard(board);
         refresh();
+        kits.bells.sync(player);
         reward(a);
         for (SoulStore.Cooldown cooldown : store.activeCooldowns(a.id)) {
             long minutes = Math.ceilDiv(cooldown.until() - System.currentTimeMillis(), 60_000L);
@@ -75,7 +77,11 @@ final class Souls implements Listener, CommandExecutor {
     public void respawn(PlayerRespawnEvent event) {
         Player player = event.getPlayer();
         Bukkit.getScheduler().runTask(SoulsnatchEngine.getPlugin(SoulsnatchEngine.class),
-                () -> reward(store.players.get(player.getUniqueId())));
+                () -> {
+                    if (!player.isOnline()) return;
+                    kits.bells.sync(player);
+                    reward(store.players.get(player.getUniqueId()));
+                });
     }
 
     int balance(UUID id) {
@@ -88,6 +94,7 @@ final class Souls implements Listener, CommandExecutor {
                 .sorted(Comparator.comparingInt((Account a) -> a.souls).reversed()
                         .thenComparing(a -> a.name, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(a -> a.id)).toList();
+        kits.bells.update(topThree());
         for (int i = 0; i < Math.min(5, ranks.size()); i++) {
             Account a = ranks.get(i);
             Score row = sidebar.getScore("rank" + i);
@@ -109,7 +116,7 @@ final class Souls implements Listener, CommandExecutor {
         Score score = below.getScore(player.getName());
         int count = balance(player.getUniqueId());
         Component label = text(count, DARK_AQUA);
-        if (RespawnProtection.invincible(pacifiedTicks(player.getUniqueId()))) {
+        if (invincibleTicks(player.getUniqueId()) > 0) {
             label = label.append(text(" (INVINCIBLE)", GRAY));
         }
         score.setScore(count);
@@ -121,12 +128,27 @@ final class Souls implements Listener, CommandExecutor {
         return a == null ? 0 : a.pacifiedTicks;
     }
 
-    void startProtection(Player player, int ticks) {
+    int invincibleTicks(UUID id) {
+        Account a = store.players.get(id);
+        return a == null ? 0 : a.invincibleTicks;
+    }
+
+    void pacify(Player player, int ticks) {
+        Account a = store.players.get(player.getUniqueId());
+        if (a == null || a.pacifiedTicks >= ticks) return;
+        if (a.pacifiedTicks == 0) RespawnProtection.clearRetaliation(player);
+        a.pacifiedTicks = ticks;
+        store.save(List.of(a), null);
+        tags.show(player);
+    }
+
+    void startProtection(Player player, int ticks, int invincible) {
         UUID id = player.getUniqueId();
         Account a = store.players.get(id);
         if (a == null) return;
         RespawnProtection.clearRetaliation(player);
         a.pacifiedTicks = ticks;
+        a.invincibleTicks = invincible;
         updateBelowName(player);
         store.save(List.of(a), null);
     }
@@ -140,25 +162,25 @@ final class Souls implements Listener, CommandExecutor {
         UUID id = player.getUniqueId();
         Account a = store.players.get(id);
         if (a == null) return;
-        boolean wasInvincible = RespawnProtection.invincible(a.pacifiedTicks);
+        boolean invincibilityEnded = a.invincibleTicks > 0 && --a.invincibleTicks == 0;
         boolean protectionEnded = a.pacifiedTicks > 0 && --a.pacifiedTicks == 0;
         if (protectionEnded) RespawnProtection.clearRetaliation(player);
-        if (wasInvincible && !RespawnProtection.invincible(a.pacifiedTicks)) updateBelowName(player);
+        if (invincibilityEnded) updateBelowName(player);
         boolean restored = a.regenTicks > 0 && --a.regenTicks == 0;
         if (restored) a.souls = 10;
-        if (restored || protectionEnded) store.save(List.of(a), null);
+        if (restored || protectionEnded || invincibilityEnded) store.save(List.of(a), null);
         if (restored) refresh();
     }
 
     void saveProtection(UUID id) {
         Account a = store.players.get(id);
-        if (a != null && (a.pacifiedTicks > 0 || a.regenTicks > 0)) store.save(List.of(a), null);
+        if (a != null && (a.pacifiedTicks > 0 || a.invincibleTicks > 0 || a.regenTicks > 0)) store.save(List.of(a), null);
     }
 
     void checkpointProtection() {
         List<Account> active = Bukkit.getOnlinePlayers().stream()
                 .map(player -> store.players.get(player.getUniqueId()))
-                .filter(a -> a != null && (a.pacifiedTicks > 0 || a.regenTicks > 0)).toList();
+                .filter(a -> a != null && (a.pacifiedTicks > 0 || a.invincibleTicks > 0 || a.regenTicks > 0)).toList();
         if (!active.isEmpty()) store.save(active, null);
     }
 
@@ -218,7 +240,14 @@ final class Souls implements Listener, CommandExecutor {
                 if (player != null) player.sendMessage(message);
             }
         }
-        if (snatch) reward(winner);
+        if (snatch) {
+            for (Player listener : location.getWorld().getPlayers()) {
+                if (listener.getLocation().distanceSquared(location) <= 16 * 16) {
+                    listener.playSound(location, Sound.ENTITY_ALLAY_DEATH, 2f, 1f);
+                }
+            }
+            reward(winner);
+        }
         refresh();
         return announcement(original, victim, winner, loss, bonus, repeat);
     }
@@ -305,7 +334,9 @@ final class Souls implements Listener, CommandExecutor {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         switch (command.getName()) {
-            case "modifysouls", "resetkitcooldown" -> {
+            case "removepacified", "removeinvincibility", "modifysouls", "resetkitcooldown" -> {
+                boolean clear = command.getName().startsWith("remove");
+                if (clear && args.length == 0 && sender instanceof Player self) args = new String[]{self.getName()};
                 boolean modify = command.getName().equals("modifysouls");
                 if (args.length != (modify ? 3 : 1)) return false;
                 String name = args[modify ? 1 : 0];
@@ -314,6 +345,20 @@ final class Souls implements Listener, CommandExecutor {
                         : ranks.stream().filter(a -> a.name.equalsIgnoreCase(name)).findFirst().orElse(null);
                 if (account == null) {
                     sender.sendMessage(text("Unknown player.", RED));
+                    return true;
+                }
+                if (clear) {
+                    boolean pacified = command.getName().equals("removepacified");
+                    if (pacified) account.pacifiedTicks = 0;
+                    else account.invincibleTicks = 0;
+                    store.save(List.of(account), null);
+                    if (online != null) {
+                        if (pacified) RespawnProtection.clearRetaliation(online);
+                        updateBelowName(online);
+                        tags.show(online);
+                    }
+                    sender.sendMessage(text("Removed " + (pacified ? "PACIFIED" : "INVINCIBLE")
+                            + " from " + account.name + ".", GREEN));
                     return true;
                 }
                 if (!modify) {

@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Supplier;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextComponent;
 import net.kyori.adventure.text.format.NamedTextColor;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
@@ -27,9 +28,17 @@ import org.bukkit.persistence.PersistentDataType;
 
 final class Artifacts implements TabExecutor, Listener {
     private static final NamespacedKey KEY = new NamespacedKey("soulsnatch-engine", "artifact");
-    private static final Component LABEL = Component.text("ARTIFACT", NamedTextColor.DARK_RED)
+    private static final Component LABEL = Component.text("ARTIFACT", NamedTextColor.DARK_RED, TextDecoration.BOLD)
             .decoration(TextDecoration.ITALIC, false);
     private static final Map<String, Supplier<ItemStack>> ITEMS = Map.of(
+            "arrow_deflect_charm", ArrowDeflectCharm::create,
+            "selettolens_combo_sword", ComboSword::create,
+            "for_shovelry", Shovelry::create,
+            "junipers_axe", JuniperAxe::create,
+            "jane", Jane::create,
+            "xvbfs_blade", XvbfBlade::create,
+            "renion_ring", RenionRing::create,
+            "drill", Drill::create,
             "certificate_of_blessing", Blessings::certificate,
             "attaxolotl_shield", AttaxolotlShield::create);
     private static final List<Supplier<ItemStack>> POOL = List.copyOf(ITEMS.values());
@@ -49,7 +58,10 @@ final class Artifacts implements TabExecutor, Listener {
     }
 
     static ItemStack random() {
-        return POOL.get(ThreadLocalRandom.current().nextInt(POOL.size())).get();
+        var random = ThreadLocalRandom.current();
+        ItemStack reward = POOL.get(random.nextInt(POOL.size())).get();
+        if (Drill.depth(reward) >= 0) reward.setAmount(random.nextInt(3, 6));
+        return reward;
     }
 
     @Override
@@ -68,17 +80,31 @@ final class Artifacts implements TabExecutor, Listener {
                 .filter(id -> id.startsWith(args[0].toLowerCase(Locale.ROOT))).sorted().toList() : List.of();
     }
 
-    // Upgrade existing certificates lazily, including ones left in storage.
-    private static boolean legacy(ItemStack item) {
-        if (item == null || item.getType() != Material.LIGHT_GRAY_DYE || !Blessings.certificate(item)) return false;
+    private static boolean upgrade(ItemStack item) {
+        if (item == null || item.isEmpty()) return false;
+        boolean marked = item.getPersistentDataContainer().has(KEY, PersistentDataType.BOOLEAN);
+        if (!marked && !(item.getType() == Material.LIGHT_GRAY_DYE && Blessings.certificate(item))) return false;
         var lore = item.lore();
-        return lore == null || !lore.contains(LABEL);
+        if (marked && lore != null && lore.contains(LABEL)) return false;
+        if (lore != null) {
+            for (int i = 0; i < lore.size(); i++) {
+                if (lore.get(i) instanceof TextComponent line && line.content().equals("ARTIFACT")) {
+                    var updated = new ArrayList<>(lore);
+                    updated.set(i, LABEL);
+                    item.lore(updated);
+                    item.editPersistentDataContainer(data -> data.set(KEY, PersistentDataType.BOOLEAN, true));
+                    return true;
+                }
+            }
+        }
+        mark(item);
+        return true;
     }
 
     private static void upgrade(Inventory inventory) {
-        for (int slot : inventory.all(Material.LIGHT_GRAY_DYE).keySet()) {
+        for (int slot = 0; slot < inventory.getSize(); slot++) {
             ItemStack item = inventory.getItem(slot);
-            if (legacy(item)) inventory.setItem(slot, mark(item));
+            if (upgrade(item)) inventory.setItem(slot, item);
         }
     }
 
@@ -95,6 +121,6 @@ final class Artifacts implements TabExecutor, Listener {
     @EventHandler(ignoreCancelled = true)
     public void pickup(EntityPickupItemEvent event) {
         ItemStack item = event.getItem().getItemStack();
-        if (legacy(item)) event.getItem().setItemStack(mark(item));
+        if (upgrade(item)) event.getItem().setItemStack(item);
     }
 }

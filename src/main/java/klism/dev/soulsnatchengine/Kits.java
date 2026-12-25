@@ -28,14 +28,23 @@ final class Kits implements TabExecutor {
     }
 
     private final List<Kit> kits;
+    private final NamespacedKey grindKey;
 
-    Kits(SoulsnatchEngine plugin) {
+    final ToulAbility bells;
+
+    Kits(SoulsnatchEngine plugin, ToulAbility bells) {
+        this.bells = bells;
+        grindKey = new NamespacedKey(plugin, "kit_grind");
         kits = List.of(
                 new Kit("Lock", new NamespacedKey(plugin, "kit_lock"), Duration.ofHours(120),
                         () -> new ItemStack[]{ItemStack.of(Material.BARREL),
                                 ItemStack.of(Material.WITHER_SKELETON_SKULL)}, 0),
-                new Kit("Grind", new NamespacedKey(plugin, "kit_grind"), Duration.ofHours(1),
+                new Kit("Grind", grindKey, Duration.ofHours(1),
                         Kits::grind, 18_020));
+    }
+
+    void resetGrind(Player player) {
+        player.getPersistentDataContainer().remove(grindKey);
     }
 
     void reset(Player player) {
@@ -71,10 +80,15 @@ final class Kits implements TabExecutor {
                 list = list.append(text(kit.name()).decoration(TextDecoration.STRIKETHROUGH,
                         kit.remaining(player, now) > 0));
             }
+            if (bells.available(player)) list = list.append(text(", Toul"));
             player.sendMessage(list);
             return true;
         }
         if (args.length != 1) return false;
+        if ("toul".equalsIgnoreCase(args[0])) {
+            bells.claim(player);
+            return true;
+        }
         for (Kit kit : kits) {
             if (!kit.name().equalsIgnoreCase(args[0])) continue;
             long remaining = kit.remaining(player, now);
@@ -103,7 +117,11 @@ final class Kits implements TabExecutor {
     public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         if (args.length != 1) return List.of();
         String prefix = args[0].toLowerCase(Locale.ROOT);
-        return kits.stream().map(kit -> kit.name().toLowerCase(Locale.ROOT))
+        var names = kits.stream().map(kit -> kit.name().toLowerCase(Locale.ROOT));
+        if (sender instanceof Player player && bells.available(player)) {
+            names = java.util.stream.Stream.concat(names, java.util.stream.Stream.of("toul"));
+        }
+        return names
                 .filter(name -> name.startsWith(prefix)).toList();
     }
 }

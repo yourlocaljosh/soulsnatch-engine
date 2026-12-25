@@ -31,12 +31,8 @@ final class RespawnProtection implements Listener {
     @EventHandler(priority = EventPriority.MONITOR)
     public void respawn(PlayerRespawnEvent event) {
         if (event.getRespawnReason() == PlayerRespawnEvent.RespawnReason.DEATH) {
-            souls.startProtection(event.getPlayer(), PACIFIED);
+            souls.startProtection(event.getPlayer(), PACIFIED, INVINCIBLE);
         }
-    }
-
-    static boolean invincible(int pacifiedTicks) {
-        return pacifiedTicks > PACIFIED - INVINCIBLE;
     }
 
     static void clearRetaliation(Player player) {
@@ -50,7 +46,7 @@ final class RespawnProtection implements Listener {
 
     void hit(Player victim, Player attacker) {
         int ticks = souls.pacifiedTicks(victim.getUniqueId());
-        if (ticks <= 0 || invincible(ticks) || souls.pacifiedTicks(attacker.getUniqueId()) > 0) return;
+        if (ticks <= 0 || souls.invincibleTicks(victim.getUniqueId()) > 0 || souls.pacifiedTicks(attacker.getUniqueId()) > 0) return;
         String id = attacker.getUniqueId().toString();
         var allowed = new ArrayList<>(targets(victim));
         if (allowed.contains(id)) return;
@@ -60,17 +56,11 @@ final class RespawnProtection implements Listener {
         attacker.sendMessage(Component.text(victim.getName() + " can now attack you while pacified", NamedTextColor.RED));
     }
 
-    private int seconds(Player player, int duration) {
-        // Invincibility occupies the first minute of the same online countdown.
-        int remaining = souls.pacifiedTicks(player.getUniqueId()) - (PACIFIED - duration);
-        return (Math.max(0, remaining) + 19) / 20;
-    }
-
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void damage(EntityDamageEvent event) {
         UUID target;
         if (event.getEntity() instanceof Player victim) {
-            if (seconds(victim, INVINCIBLE) > 0) {
+            if (souls.invincibleTicks(victim.getUniqueId()) > 0) {
                 event.setCancelled(true);
                 return;
             }
@@ -81,15 +71,15 @@ final class RespawnProtection implements Listener {
         }
         // A previous attacker may have respawned since retaliation was granted.
         if (event.getDamageSource().getCausingEntity() instanceof Player attacker
-                && !attacker.equals(event.getEntity()) && seconds(attacker, PACIFIED) > 0
+                && !attacker.equals(event.getEntity()) && souls.pacifiedTicks(attacker.getUniqueId()) > 0
                 && (souls.pacifiedTicks(target) > 0 || !targets(attacker).contains(target.toString()))) {
             event.setCancelled(true);
         }
     }
 
     Component status(Player player, Component bar, Component divider) {
-        int safe = seconds(player, INVINCIBLE);
-        int peaceful = seconds(player, PACIFIED);
+        int safe = (souls.invincibleTicks(player.getUniqueId()) + 19) / 20;
+        int peaceful = (souls.pacifiedTicks(player.getUniqueId()) + 19) / 20;
         if (safe > 0) bar = bar.append(divider).append(Component.text("INVINCIBLE " + safe + "s", NamedTextColor.GRAY));
         if (peaceful > 0) bar = bar.append(divider).append(Component.text(
                 "PACIFIED " + CombatTags.clock(peaceful), NamedTextColor.GRAY));

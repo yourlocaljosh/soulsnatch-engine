@@ -249,6 +249,12 @@ final class SoulUrns implements Listener, TabExecutor {
             if (!target.equals(urn.hitbox)) continue;
             event.setCancelled(true);
             if (player.getGameMode() == GameMode.SPECTATOR || carried.containsKey(player.getUniqueId())) return;
+            if (XvbfBlade.isCopy(player.getInventory().getItemInOffHand())) return;
+            if (ToulAbility.isBell(player.getInventory().getItemInOffHand())
+                    && player.getInventory().firstEmpty() < 0) {
+                player.sendMessage("Make room for your TOUL ability first.");
+                return;
+            }
             it.remove();
             urn.hide();
             carried.put(player.getUniqueId(), urn);

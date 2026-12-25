@@ -132,7 +132,7 @@ final class LogoutBodies implements Listener {
         if (body == null) return;
         event.getDrops().clear();
         for (ItemStack item : body.drops) {
-            if (!Blessings.active(item)) event.getDrops().add(item);
+            if (!ToulAbility.isBell(item) && !Blessings.active(item)) event.getDrops().add(item);
         }
         event.setDroppedExp(0);
         UUID killer = Souls.killer(event.getDamageSource(), body.zombie, body.attacker);
