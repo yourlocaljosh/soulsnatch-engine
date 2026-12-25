@@ -50,7 +50,7 @@ final class RespawnProtection implements Listener {
 
     void hit(Player victim, Player attacker) {
         int ticks = souls.pacifiedTicks(victim.getUniqueId());
-        if (ticks <= 0 || invincible(ticks)) return;
+        if (ticks <= 0 || invincible(ticks) || souls.pacifiedTicks(attacker.getUniqueId()) > 0) return;
         String id = attacker.getUniqueId().toString();
         var allowed = new ArrayList<>(targets(victim));
         if (allowed.contains(id)) return;
@@ -79,9 +79,10 @@ final class RespawnProtection implements Listener {
             target = bodies.ownerOf(event.getEntity());
             if (target == null) return;
         }
+        // A previous attacker may have respawned since retaliation was granted.
         if (event.getDamageSource().getCausingEntity() instanceof Player attacker
                 && !attacker.equals(event.getEntity()) && seconds(attacker, PACIFIED) > 0
-                && !targets(attacker).contains(target.toString())) {
+                && (souls.pacifiedTicks(target) > 0 || !targets(attacker).contains(target.toString()))) {
             event.setCancelled(true);
         }
     }
