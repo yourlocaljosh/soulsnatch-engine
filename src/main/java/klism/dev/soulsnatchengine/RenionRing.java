@@ -37,10 +37,10 @@ final class RenionRing implements Listener {
         item.editMeta(meta -> {
             meta.itemName(text("Renion Ring", DARK_GREEN, BOLD));
             meta.lore(List.of(
-                    text("Grants true invisibility for 5 seconds. Become PACIFIED for 5 seconds. 2 minute cooldown.", GRAY).decoration(ITALIC, false)));
+                    text("Sneak and swap hands for true invisibility for 5 seconds. Become PACIFIED for 5 seconds. 2 minute cooldown.", GRAY).decoration(ITALIC, false)));
             meta.getPersistentDataContainer().set(KEY, BOOLEAN, true);
         });
-        return Artifacts.mark(item);
+        return Artifacts.markActive(item);
     }
 
     static boolean isRing(ItemStack item) {
@@ -48,22 +48,11 @@ final class RenionRing implements Listener {
                 && item.getPersistentDataContainer().has(KEY, BOOLEAN);
     }
 
-    @EventHandler
-    public void use(PlayerInteractEvent event) {
-        if (!event.getAction().isRightClick() || !isRing(event.getItem())) return;
-        event.setCancelled(true);
-        activate(event.getPlayer());
-    }
-
     @EventHandler(ignoreCancelled = true)
-    public void interact(PlayerInteractEntityEvent event) {
+    public void swap(PlayerSwapHandItemsEvent event) {
         Player player = event.getPlayer();
-        if (!isRing(player.getInventory().getItem(event.getHand()))) return;
+        if (!player.isSneaking() || !isRing(event.getOffHandItem())) return;
         event.setCancelled(true);
-        activate(player);
-    }
-
-    private void activate(Player player) {
         if (!COOLDOWN.start(player)) return;
         souls.pacify(player, TICKS);
         player.addPotionEffect(new PotionEffect(PotionEffectType.INVISIBILITY, TICKS, 0, false, false, false));

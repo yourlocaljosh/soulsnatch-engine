@@ -41,7 +41,7 @@ final class XvbfBlade implements Listener {
                     text("Activate increased attack speed and crits on every 2nd hit, disables shielding for 15 seconds. 2 minute cooldown.", GRAY).decoration(ITALIC, false)));
             meta.getPersistentDataContainer().set(KEY, BOOLEAN, true);
         });
-        return Artifacts.mark(item);
+        return Artifacts.markActive(item);
     }
 
     static boolean isBlade(ItemStack item) {

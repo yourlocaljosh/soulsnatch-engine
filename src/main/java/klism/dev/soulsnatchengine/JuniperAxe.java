@@ -45,7 +45,7 @@ final class JuniperAxe implements Listener {
         Location at = victim.getLocation();
         stunned.put(victim, new Stun(at.getYaw(), at.getPitch(), Bukkit.getCurrentTick() + DURATION));
         victim.getWorld().playSound(at, Sound.ENTITY_GHAST_SCREAM, 1, 1);
-        victim.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, DURATION, 4));
+        victim.addPotionEffect(new PotionEffect(PotionEffectType.SLOWNESS, DURATION, 9));
     }
 
     void tick() {

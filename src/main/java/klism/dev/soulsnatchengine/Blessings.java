@@ -42,7 +42,8 @@ final class Blessings implements Listener {
         item.editMeta(meta -> {
             meta.getPersistentDataContainer().set(KEY, PersistentDataType.STRING, ID);
             meta.itemName(Component.text("Certificate of Blessing", NamedTextColor.GOLD, TextDecoration.BOLD));
-            meta.lore(List.of(Component.text("Click on gear with this in your inventory. Only works once! ", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false).append(Component.text("\"In nomine Patris...\"", NamedTextColor.DARK_GRAY, TextDecoration.ITALIC))));
+            meta.lore(List.of(Component.text("Click on gear with this in your inventory. Only works once!", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
+                    Component.text("\"In nomine Patris...\"", NamedTextColor.DARK_GRAY, TextDecoration.ITALIC)));
         });
         return Artifacts.mark(item);
     }

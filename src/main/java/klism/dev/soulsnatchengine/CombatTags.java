@@ -24,12 +24,18 @@ final class CombatTags implements Listener {
     private final Souls souls;
     private final LogoutBodies bodies;
     private final SoulUrns urns;
+    final PearlLimit pearls;
 
     CombatTags(Souls souls, LogoutBodies bodies, RespawnProtection protection, SoulUrns urns) {
         this.urns = urns;
         this.protection = protection;
         this.souls = souls;
         this.bodies = bodies;
+        pearls = new PearlLimit(this, bodies);
+    }
+
+    boolean tagged(UUID id) {
+        return remaining.containsKey(id);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -49,6 +55,7 @@ final class CombatTags implements Listener {
         exiting.remove(id);
         if (seconds * 20 >= remaining.getOrDefault(id, 0)) durations.put(id, seconds * 20);
         if (remaining.put(id, Math.max(seconds * 20, remaining.getOrDefault(id, 0))) == null) {
+            pearls.enterCombat(id);
             player.sendMessage(Component.text("You have entered combat - " + seconds + "s", NamedTextColor.RED));
         }
         show(player);
@@ -79,6 +86,8 @@ final class CombatTags implements Listener {
         Component held = heldStatus(player, inventory.getItemInMainHand());
         if (held == null) held = heldStatus(player, inventory.getItemInOffHand());
         if (held != null) bar = held;
+        if (ticks > 0) bar = bar.append(divider).append(
+                Component.text(pearls.used(id) + "/" + PearlLimit.LIMIT, NamedTextColor.LIGHT_PURPLE));
         Component distance = urns.deliveryDistance(player);
         if (distance != null) bar = bar.append(divider).append(distance);
         player.sendActionBar(bar);
@@ -96,6 +105,7 @@ final class CombatTags implements Listener {
     private int pulse;
 
     void tick() {
+        pearls.tick();
         pulse++;
         for (Player player : Bukkit.getOnlinePlayers()) {
             UUID id = player.getUniqueId();

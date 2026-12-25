@@ -10,6 +10,7 @@ import org.bukkit.*;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
+import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.inventory.*;
 import org.bukkit.event.player.*;
@@ -94,11 +95,19 @@ final class ToulAbility implements Listener {
             meta.setMaxStackSize(1);
             meta.getPersistentDataContainer().set(BELL, BOOLEAN, true);
         });
-        player.getInventory().setItem(slot, item);
+        player.getInventory().setItem(slot, Artifacts.markActive(item));
     }
 
     private String term(Player player) {
         return terms.getString(player.getUniqueId().toString());
+    }
+
+    void restoreMissingBells() {
+        if (leaders == null) return;
+        for (Account leader : leaders) {
+            Player player = Bukkit.getPlayer(leader.id);
+            if (player != null && !player.isDead()) sync(player);
+        }
     }
 
     void sync(Player player) {
@@ -111,8 +120,10 @@ final class ToulAbility implements Listener {
         if (XvbfBlade.savedBell(player, keep)) found = true;
         if (found && !keep) player.setItemOnCursor(null);
         for (int i = 0; i < inventory.getSize(); i++) {
-            if (!isBell(inventory.getItem(i))) continue;
+            ItemStack item = inventory.getItem(i);
+            if (!isBell(item)) continue;
             if (!keep || found) inventory.setItem(i, null);
+            else if (!Artifacts.isActive(item)) inventory.setItem(i, Artifacts.markActive(item));
             found = true;
         }
         if (!keep) {
@@ -156,21 +167,15 @@ final class ToulAbility implements Listener {
     }
 
     @EventHandler
-    public void use(PlayerInteractEvent event) {
-        if (!event.getAction().isRightClick() || !isBell(event.getItem())) return;
-        event.setCancelled(true);
-        activate(event.getPlayer());
+    public void place(BlockPlaceEvent event) {
+        if (isBell(event.getItemInHand())) event.setCancelled(true);
     }
 
     @EventHandler(ignoreCancelled = true)
-    public void useEntity(PlayerInteractEntityEvent event) {
+    public void swap(PlayerSwapHandItemsEvent event) {
         Player player = event.getPlayer();
-        if (!isBell(player.getInventory().getItem(event.getHand()))) return;
+        if (!player.isSneaking() || !isBell(event.getOffHandItem())) return;
         event.setCancelled(true);
-        activate(player);
-    }
-
-    private void activate(Player player) {
         if (term(player) == null || !COOLDOWN.start(player)) return;
         player.addPotionEffect(new PotionEffect(PotionEffectType.ABSORPTION, 3600, 3));
         player.addPotionEffect(new PotionEffect(PotionEffectType.MINING_FATIGUE, 100, 0));

@@ -9,8 +9,7 @@ import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
-import org.bukkit.event.player.PlayerInteractEntityEvent;
-import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
@@ -29,7 +28,7 @@ final class Shovelry implements Listener {
         shovel.editMeta(meta -> {
             meta.itemName(text("For Shovelry!", BLUE, BOLD));
             meta.lore(List.of(
-                    text("Shovel with identical stats as a sword! Right click to clear obstacles around you. 3 minute cooldown", GRAY).decoration(ITALIC, false)));
+                    text("Shovel with identical stats as a sword! Sneak and swap hands to clear obstacles around you. 3 minute cooldown", GRAY).decoration(ITALIC, false)));
             meta.getPersistentDataContainer().set(KEY, PersistentDataType.BOOLEAN, true);
         });
         shovel.addUnsafeEnchantment(SHARPNESS, 5);
@@ -37,7 +36,7 @@ final class Shovelry implements Listener {
         shovel.addEnchantment(UNBREAKING, 3);
         shovel.addEnchantment(MENDING, 1);
         shovel.setData(ATTRIBUTE_MODIFIERS, ItemStack.of(Material.DIAMOND_SWORD).getData(ATTRIBUTE_MODIFIERS));
-        return Artifacts.mark(shovel);
+        return Artifacts.markActive(shovel);
     }
 
     static boolean isShovel(ItemStack item) {
@@ -45,22 +44,11 @@ final class Shovelry implements Listener {
                 && item.getPersistentDataContainer().has(KEY, PersistentDataType.BOOLEAN);
     }
 
-    @EventHandler
-    public void use(PlayerInteractEvent event) {
-        if (!event.getAction().isRightClick() || !isShovel(event.getItem())) return;
-        event.setCancelled(true);
-        activate(event.getPlayer());
-    }
-
     @EventHandler(ignoreCancelled = true)
-    public void interact(PlayerInteractEntityEvent event) {
+    public void swap(PlayerSwapHandItemsEvent event) {
         Player player = event.getPlayer();
-        if (!isShovel(player.getInventory().getItem(event.getHand()))) return;
+        if (!player.isSneaking() || !isShovel(event.getOffHandItem())) return;
         event.setCancelled(true);
-        activate(player);
-    }
-
-    private void activate(Player player) {
         if (player.getGameMode() == GameMode.SPECTATOR || player.getGameMode() == GameMode.ADVENTURE
                 || !COOLDOWN.start(player)) return;
         Location at = player.getLocation();

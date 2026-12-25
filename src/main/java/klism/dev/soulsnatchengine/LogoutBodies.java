@@ -30,6 +30,10 @@ final class LogoutBodies implements Listener {
     private final File file;
     private final YamlConfiguration results;
     private final Map<UUID, Body> active = new HashMap<>();
+
+    boolean hasBody(UUID id) {
+        return active.containsKey(id);
+    }
     private final Map<Zombie, Body> byZombie = new HashMap<>();
     private final Map<Chunk, Integer> tickets = new HashMap<>();
 

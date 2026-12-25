@@ -29,6 +29,10 @@ import org.bukkit.persistence.PersistentDataType;
 
 final class Artifacts implements TabExecutor, Listener {
     private static final NamespacedKey KEY = new NamespacedKey("soulsnatch-engine", "artifact");
+    private static final NamespacedKey ACTIVE = new NamespacedKey("soulsnatch-engine", "active");
+    private static final Component ACTIVE_LABEL = Component.text("ACTIVE", NamedTextColor.AQUA, TextDecoration.BOLD)
+            .decoration(TextDecoration.ITALIC, false)
+            .append(Component.text("  Shift + Swap Hands", NamedTextColor.GRAY).decoration(TextDecoration.BOLD, false));
     private static final Component LABEL = Component.text("ARTIFACT", NamedTextColor.DARK_RED, TextDecoration.BOLD)
             .decoration(TextDecoration.ITALIC, false);
     private static final Map<String, Supplier<ItemStack>> ITEMS = Map.of(
@@ -57,10 +61,20 @@ final class Artifacts implements TabExecutor, Listener {
         Bukkit.getOnlinePlayers().forEach(player -> upgrade(player.getInventory()));
     }
 
+    static boolean isActive(ItemStack item) {
+        return item.getPersistentDataContainer().has(ACTIVE, PersistentDataType.BOOLEAN);
+    }
+
+    static ItemStack markActive(ItemStack item) {
+        item.editMeta(meta -> meta.getPersistentDataContainer().set(ACTIVE, PersistentDataType.BOOLEAN, true));
+        return mark(item);
+    }
+
     static ItemStack mark(ItemStack item) {
         item.editMeta(meta -> {
             meta.getPersistentDataContainer().set(KEY, PersistentDataType.BOOLEAN, true);
             var lore = meta.hasLore() ? new ArrayList<>(meta.lore()) : new ArrayList<Component>();
+            if (meta.getPersistentDataContainer().has(ACTIVE, PersistentDataType.BOOLEAN)) lore.add(ACTIVE_LABEL);
             lore.add(LABEL);
             meta.lore(lore);
         });
@@ -111,7 +125,9 @@ final class Artifacts implements TabExecutor, Listener {
             }
         }
         Component name = template.getItemMeta().itemName();
-        if (marked && updated.equals(lore) && name.equals(meta.itemName())) return false;
+        if (isActive(template) && !isActive(item)) {
+            meta.getPersistentDataContainer().set(ACTIVE, PersistentDataType.BOOLEAN, true);
+        } else if (marked && updated.equals(lore) && name.equals(meta.itemName())) return false;
         meta.itemName(name);
         meta.lore(updated);
         meta.getPersistentDataContainer().set(KEY, PersistentDataType.BOOLEAN, true);

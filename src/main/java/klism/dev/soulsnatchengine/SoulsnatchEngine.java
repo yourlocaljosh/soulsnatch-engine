@@ -15,6 +15,7 @@ public final class SoulsnatchEngine extends JavaPlugin {
         potions.register(this);
         ToulAbility bells = new ToulAbility(this);
         getServer().getPluginManager().registerEvents(bells, this);
+        getServer().getScheduler().runTaskTimer(this, bells::restoreMissingBells, 20, 20);
         Kits kits = new Kits(this, bells);
         getServer().getPluginManager().registerEvents(new NetheriteScrap(this, kits), this);
         BarrelLocks locks = new BarrelLocks(store);
@@ -62,6 +63,7 @@ public final class SoulsnatchEngine extends JavaPlugin {
         }
         getServer().getScheduler().runTaskTimer(this, souls::checkpointProtection, 600, 600);
         getServer().getPluginManager().registerEvents(tags, this);
+        getServer().getPluginManager().registerEvents(tags.pearls, this);
         getServer().getPluginManager().registerEvents(bodies, this);
         getServer().getScheduler().runTaskTimer(this, () -> {
             jane.tick();
