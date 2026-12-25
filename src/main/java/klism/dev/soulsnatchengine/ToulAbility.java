@@ -6,6 +6,7 @@ import java.time.Duration;
 import java.util.*;
 import klism.dev.soulsnatchengine.SoulStore.Account;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.TextComponent;
 import org.bukkit.*;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
@@ -124,6 +125,15 @@ final class ToulAbility implements Listener {
             if (!isBell(item)) continue;
             if (!keep || found) inventory.setItem(i, null);
             else if (!Artifacts.isActive(item)) inventory.setItem(i, Artifacts.markActive(item));
+            else {
+                // Bells are outside the regular artifact template refresh.
+                var lore = item.lore();
+                var updated = lore == null ? new ArrayList<Component>() : new ArrayList<>(lore);
+                if (updated.removeIf(line -> line instanceof TextComponent text && text.content().equals("ACTIVE"))) {
+                    item.lore(updated);
+                    inventory.setItem(i, item);
+                }
+            }
             found = true;
         }
         if (!keep) {

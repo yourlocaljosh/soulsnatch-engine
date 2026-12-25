@@ -37,7 +37,7 @@ final class RenionRing implements Listener {
         item.editMeta(meta -> {
             meta.itemName(text("Renion Ring", DARK_GREEN, BOLD));
             meta.lore(List.of(
-                    text("Sneak and swap hands for true invisibility for 5 seconds. Become PACIFIED for 5 seconds. 2 minute cooldown.", GRAY).decoration(ITALIC, false)));
+                    text("Activate for true invisibility for 5 seconds. Become PACIFIED for 5 seconds. 2 minute cooldown.", GRAY).decoration(ITALIC, false)));
             meta.getPersistentDataContainer().set(KEY, BOOLEAN, true);
         });
         return Artifacts.markActive(item);
