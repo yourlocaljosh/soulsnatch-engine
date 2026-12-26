@@ -20,7 +20,8 @@ import static org.bukkit.persistence.PersistentDataType.*;
 final class RenionRing implements Listener {
     private static final NamespacedKey KEY = new NamespacedKey("soulsnatch-engine", "renion_ring");
     private static final NamespacedKey LEFT = new NamespacedKey("soulsnatch-engine", "ring_ticks");
-    private static final int TICKS = 100;
+    private static final int SECONDS = 10;
+    private static final int TICKS = SECONDS * 20;
     static final AbilityCooldown COOLDOWN = new AbilityCooldown(KEY, "Renion Ring", Duration.ofMinutes(2));
     private final Map<Player, Integer> hidden = new HashMap<>();
     private final SoulsnatchEngine plugin;
@@ -37,7 +38,7 @@ final class RenionRing implements Listener {
         item.editMeta(meta -> {
             meta.itemName(text("Renion Ring", DARK_GREEN, BOLD));
             meta.lore(List.of(
-                    text("Activate for true invisibility for 5 seconds. Become PACIFIED for 5 seconds. 2 minute cooldown.", GRAY).decoration(ITALIC, false)));
+                    text("Gain true invisibility and become PACIFIED for " + SECONDS + " seconds. 2 minute cooldown.", GRAY).decoration(ITALIC, false)));
             meta.getPersistentDataContainer().set(KEY, BOOLEAN, true);
         });
         return Artifacts.markActive(item);
