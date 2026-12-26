@@ -29,6 +29,7 @@ final class NetheriteScrap implements Listener {
 
     @EventHandler
     public void click(PlayerInteractEvent event) {
+        if (event.useItemInHand() == org.bukkit.event.Event.Result.DENY) return;
         if (!event.getAction().isRightClick() || event.getMaterial() != Material.NETHERITE_SCRAP) return;
         event.setCancelled(true);
         Player player = event.getPlayer();

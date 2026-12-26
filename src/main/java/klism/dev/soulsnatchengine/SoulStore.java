@@ -31,12 +31,122 @@ final class SoulStore implements AutoCloseable {
     }
     final Map<BarrelPos, UUID> locks = new HashMap<>();
     private final Connection db;
+    private final Map<String, Stock> stocks = new HashMap<>();
+
+    record Stock(int total, int issued, int reserved) {
+        Stock(int total, int issued) {
+            this(total, issued, 0);
+        }
+
+        int available() {
+            return Math.max(0, total - issued - reserved);
+        }
+
+        String display() {
+            return available() + "/" + total;
+        }
+    }
+
+    Stock stock(String id) {
+        return stocks.computeIfAbsent(id, key -> new Stock(switch (key) {
+            case "drill", "certificate_of_blessing" -> 999;
+            default -> 1;
+        }, 0));
+    }
+
+    void setStock(String id, int total) {
+        if (total < 0) throw new IllegalArgumentException("Negative stock");
+        saveStock(id, new Stock(total, stock(id).issued(), stock(id).reserved()));
+    }
+
+    int claim(String id, int requested) {
+        Stock current = stock(id);
+        int amount = Math.min(requested, current.available());
+        if (amount <= 0) return 0;
+        saveStock(id, new Stock(current.total(), current.issued() + amount, current.reserved()));
+        return amount;
+    }
+
+    boolean canReserve(Map<String, Integer> amounts) {
+        return amounts.entrySet().stream().allMatch(e -> stock(e.getKey()).available() >= e.getValue());
+    }
+
+    // Reservations belong to open events. Only completed payouts count as issued in SQLite.
+    void reserve(Map<String, Integer> amounts) {
+        amounts.forEach((id, count) -> {
+            Stock old = stock(id);
+            stocks.put(id, new Stock(old.total(), old.issued(), old.reserved() + count));
+        });
+    }
+
+    void finishReservation(Map<String, Integer> amounts, boolean completed) {
+        Map<String, Stock> updates = new HashMap<>();
+        amounts.forEach((id, count) -> {
+            Stock old = stock(id);
+            if (old.reserved() < count) throw new IllegalStateException("Missing reservation for " + id);
+            updates.put(id, new Stock(old.total(), Math.addExact(old.issued(), completed ? count : 0),
+                    old.reserved() - count));
+        });
+        saveStocks(updates, true);
+    }
+
+    private void saveStock(String id, Stock stock) {
+        saveStocks(Map.of(id, stock), false);
+    }
+
+    String shrineState() {
+        try (var sql = db.createStatement(); var result = sql.executeQuery("SELECT state FROM active_shrine")) {
+            return result.next() ? result.getString(1) : null;
+        } catch (SQLException error) {
+            throw new IllegalStateException("Cannot read active shrine", error);
+        }
+    }
+
+    void saveShrine(String state) {
+        try (var sql = db.prepareStatement("INSERT OR REPLACE INTO active_shrine VALUES (1, ?)")) {
+            sql.setString(1, state);
+            sql.executeUpdate();
+        } catch (SQLException error) {
+            throw new IllegalStateException("Cannot save active shrine", error);
+        }
+    }
+
+    private void saveStocks(Map<String, Stock> updates, boolean finishShrine) {
+        try (var sql = db.prepareStatement("INSERT OR REPLACE INTO artifact_stock (id, total, issued) VALUES (?, ?, ?)")) {
+            db.setAutoCommit(false);
+            for (var entry : updates.entrySet()) {
+                sql.setString(1, entry.getKey());
+                sql.setInt(2, entry.getValue().total());
+                sql.setInt(3, entry.getValue().issued());
+                sql.addBatch();
+            }
+            if (!updates.isEmpty()) sql.executeBatch();
+            // Commit the payout and close its event together to prevent replay on restart.
+            if (finishShrine) {
+                try (var clear = db.createStatement()) {
+                    clear.executeUpdate("DELETE FROM active_shrine");
+                }
+            }
+            db.commit();
+            db.setAutoCommit(true);
+            stocks.putAll(updates);
+        } catch (SQLException error) {
+            try {
+                db.rollback();
+                db.setAutoCommit(true);
+            } catch (SQLException secondary) {
+                error.addSuppressed(secondary);
+            }
+            throw new IllegalStateException("Cannot save artifact stock", error);
+        }
+    }
 
     SoulStore(File folder) throws Exception {
         folder.mkdirs();
         Class.forName("org.sqlite.JDBC");
         db = DriverManager.getConnection("jdbc:sqlite:" + new File(folder, "souls.db").getAbsolutePath());
         try (Statement sql = db.createStatement()) {
+            sql.executeUpdate("CREATE TABLE IF NOT EXISTS active_shrine (id INTEGER PRIMARY KEY, state TEXT NOT NULL)");
             sql.executeUpdate("""
                 CREATE TABLE IF NOT EXISTS players (
                     id TEXT PRIMARY KEY, name TEXT, souls INTEGER, gained INTEGER, lost INTEGER,
@@ -111,6 +221,13 @@ final class SoulStore implements AutoCloseable {
                 sql.execute("PRAGMA user_version = 5");
                 db.commit();
                 db.setAutoCommit(true);
+            }
+            sql.executeUpdate("""
+                CREATE TABLE IF NOT EXISTS artifact_stock (
+                    id TEXT PRIMARY KEY, total INTEGER NOT NULL, issued INTEGER NOT NULL)
+                """);
+            try (var rows = sql.executeQuery("SELECT id, total, issued FROM artifact_stock")) {
+                while (rows.next()) stocks.put(rows.getString(1), new Stock(rows.getInt(2), rows.getInt(3)));
             }
             try (ResultSet rows = sql.executeQuery("SELECT * FROM players")) {
                 while (rows.next()) {

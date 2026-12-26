@@ -19,9 +19,14 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityPickupItemEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.ItemStack;
@@ -44,13 +49,18 @@ final class Artifacts implements TabExecutor, Listener {
             Map.entry("drill", Drill::create),
             Map.entry("certificate_of_blessing", Blessings::certificate),
             Map.entry("attaxolotl_shield", AttaxolotlShield::create));
-    private static final List<Supplier<ItemStack>> POOL = List.copyOf(ITEMS.values());
+    private static final List<String> IDS = ITEMS.keySet().stream().sorted().toList();
+    private final SoulStore store;
+    private final StockMenu menu = new StockMenu();
 
+    private final Map<Component, String> idsByName = new HashMap<>();
     private final Map<Component, ItemStack> templates = new HashMap<>();
 
-    Artifacts() {
-        for (var factory : POOL) {
-            ItemStack template = factory.get();
+    Artifacts(SoulStore store) {
+        this.store = store;
+        for (String id : IDS) {
+            ItemStack template = ITEMS.get(id).get();
+            idsByName.put(template.getItemMeta().itemName(), id);
             templates.put(template.getItemMeta().itemName(), template);
             if (Shovelry.isShovel(template)) {
                 templates.put(Component.text("For Shovelry!", NamedTextColor.BLUE, TextDecoration.BOLD), template);
@@ -80,23 +90,109 @@ final class Artifacts implements TabExecutor, Listener {
         return item;
     }
 
-    static ItemStack random() {
+    Map<String, Integer> requiredStock(List<ItemStack> items) {
+        Map<String, Integer> amounts = new HashMap<>();
+        for (ItemStack item : items) {
+            if (!item.getPersistentDataContainer().has(KEY, PersistentDataType.BOOLEAN)) continue;
+            ItemStack template = templates.get(item.getItemMeta().itemName());
+            if (template == null || template.getType() != item.getType()) continue;
+            String id = idsByName.get(template.getItemMeta().itemName());
+            amounts.merge(id, item.getAmount(), Integer::sum);
+        }
+        return amounts;
+    }
+
+    boolean canReserve(Map<String, Integer> amounts) {
+        return store.canReserve(amounts);
+    }
+
+    void reserve(Map<String, Integer> amounts) {
+        store.reserve(amounts);
+        amounts.keySet().forEach(menu::refresh);
+    }
+
+    void finishReservation(Map<String, Integer> amounts, boolean completed) {
+        store.finishReservation(amounts, completed);
+        amounts.keySet().forEach(menu::refresh);
+    }
+
+    record Reward(ItemStack item, int souls) {}
+
+    Reward claimRandom() {
+        var available = IDS.stream().filter(id -> store.stock(id).available() > 0).toList();
+        if (available.isEmpty()) return null;
+        boolean bonus = available.stream().allMatch(id -> id.equals("drill") || id.equals("certificate_of_blessing"));
         var random = ThreadLocalRandom.current();
-        ItemStack reward = POOL.get(random.nextInt(POOL.size())).get();
-        if (Drill.depth(reward) >= 0) reward.setAmount(random.nextInt(3, 6));
-        return reward;
+        String id = available.get(random.nextInt(available.size()));
+        ItemStack reward = ITEMS.get(id).get();
+        reward.setAmount(store.claim(id, !bonus && id.equals("drill") ? random.nextInt(3, 6) : 1));
+        menu.refresh(id);
+        return new Reward(reward, bonus ? 50 : 0);
+    }
+
+    private final class StockMenu implements InventoryHolder {
+        private final Inventory inventory = Bukkit.createInventory(this, ((IDS.size() + 8) / 9) * 9,
+                Component.text("Artifact Stock"));
+
+        @Override
+        public Inventory getInventory() {
+            return inventory;
+        }
+
+        void refresh(String id) {
+            ItemStack item = ITEMS.get(id).get();
+            var lore = new ArrayList<>(item.lore());
+            lore.add(Component.text(store.stock(id).display(), NamedTextColor.YELLOW)
+                    .decoration(TextDecoration.ITALIC, false));
+            item.lore(lore);
+            inventory.setItem(IDS.indexOf(id), item);
+        }
+    }
+
+    @EventHandler
+    public void click(InventoryClickEvent event) {
+        if (event.getView().getTopInventory().getHolder() instanceof StockMenu) event.setCancelled(true);
+    }
+
+    @EventHandler
+    public void drag(InventoryDragEvent event) {
+        if (event.getView().getTopInventory().getHolder() instanceof StockMenu) event.setCancelled(true);
     }
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (args.length != 1) return false;
-        String id = args[0].toLowerCase(Locale.ROOT);
-        var factory = ITEMS.get(switch (id) {
+        boolean stock = command.getName().equals("stock");
+        if (stock && args.length == 0) {
+            if (sender instanceof Player player) {
+                IDS.forEach(menu::refresh);
+                player.openInventory(menu.getInventory());
+            } else sender.sendMessage("Use /stock <artifact> [total] from console.");
+            return true;
+        }
+        if (args.length != 1 && !(stock && args.length == 2)) return false;
+        String id = switch (args[0].toLowerCase(Locale.ROOT)) {
             case "xvbfs_blade" -> "vincents_sword";
             case "for_shovelry" -> "souris_shovel";
-            default -> id;
-        });
+            default -> args[0].toLowerCase(Locale.ROOT);
+        };
+        var factory = ITEMS.get(id);
         if (factory == null) return false;
+        if (stock) {
+            if (args.length == 2) {
+                int total;
+                try {
+                    total = Integer.parseInt(args[1]);
+                    if (total < 0) throw new NumberFormatException();
+                } catch (NumberFormatException error) {
+                    sender.sendMessage("Stock must be a whole number from 0 to 2147483647.");
+                    return true;
+                }
+                store.setStock(id, total);
+                menu.refresh(id);
+            }
+            sender.sendMessage(id + " " + store.stock(id).display());
+            return true;
+        }
         if (sender instanceof Player player) UrnRewards.give(player, factory.get());
         else sender.sendMessage("Only players can receive an artifact.");
         return true;
@@ -104,8 +200,24 @@ final class Artifacts implements TabExecutor, Listener {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
-        return args.length == 1 ? ITEMS.keySet().stream()
-                .filter(id -> id.startsWith(args[0].toLowerCase(Locale.ROOT))).sorted().toList() : List.of();
+        return args.length == 1 ? IDS.stream()
+                .filter(id -> id.startsWith(args[0].toLowerCase(Locale.ROOT))).toList() : List.of();
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void death(PlayerDeathEvent event) {
+        if (!event.getKeepInventory()) announceDrops(event.getDrops());
+    }
+
+    static void announceDrops(List<ItemStack> drops) {
+        for (ItemStack item : drops) {
+            if (item.isEmpty() || !item.getPersistentDataContainer().has(KEY, PersistentDataType.BOOLEAN)
+                    || Blessings.active(item) || Blessings.certificate(item) || Drill.depth(item) >= 0) continue;
+            Component name = item.getItemMeta().itemName();
+            if (name == null) continue;
+            Bukkit.broadcast(Component.empty().append(name)
+                    .append(Component.text(" was dropped by death!", NamedTextColor.DARK_GRAY)));
+        }
     }
 
     private boolean upgrade(ItemStack item) {

@@ -1,5 +1,6 @@
 package klism.dev.soulsnatchengine;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Map;
 import net.kyori.adventure.text.Component;
@@ -26,6 +27,22 @@ final class Drill implements Listener {
     private static final NamespacedKey DEPTH = new NamespacedKey("soulsnatch-engine", "drill_depth");
     private final BarrelLocks locks;
     private final Map<Item, Player> falling = new HashMap<>();
+    private final ArrayList<Bore> drilling = new ArrayList<>();
+    private static final int BLOCK_INTERVAL = 2;
+
+    private static final class Bore {
+        final Player player;
+        final Location cursor;
+        final ItemStack pick = ItemStack.of(Material.DIAMOND_PICKAXE);
+        int remaining;
+        int delay = BLOCK_INTERVAL;
+
+        Bore(Player player, Item item) {
+            this.player = player;
+            cursor = item.getLocation().subtract(0, 0.01, 0);
+            remaining = depth(item.getItemStack());
+        }
+    }
 
     Drill(BarrelLocks locks) {
         this.locks = locks;
@@ -52,6 +69,7 @@ final class Drill implements Listener {
 
     @EventHandler
     public void adjust(PlayerInteractEvent event) {
+        if (event.useItemInHand() == org.bukkit.event.Event.Result.DENY) return;
         int current = depth(event.getItem());
         if (current < 0 || !event.getAction().isRightClick()) return;
         event.setCancelled(true);
@@ -79,6 +97,11 @@ final class Drill implements Listener {
     }
 
     void tick() {
+        drilling.removeIf(bore -> {
+            if (--bore.delay > 0) return false;
+            bore.delay = BLOCK_INTERVAL;
+            return !mineNext(bore) || bore.remaining == 0;
+        });
         if (falling.isEmpty()) return;
         for (var item : java.util.List.copyOf(falling.keySet())) {
             Player player = falling.get(item);
@@ -93,28 +116,36 @@ final class Drill implements Listener {
     }
 
     private void land(Item item, Player player) {
-        if (player.getGameMode() != GameMode.SURVIVAL && player.getGameMode() != GameMode.CREATIVE) return;
+        Bore bore = new Bore(player, item);
+        if (!mineNext(bore)) return;
         ItemStack stack = item.getItemStack();
-        Location start = item.getLocation().subtract(0, 0.01, 0);
-        World world = item.getWorld();
-        ItemStack pick = ItemStack.of(Material.DIAMOND_PICKAXE);
-        boolean mined = false;
-        for (int i = 0; i < depth(stack) && start.getBlockY() - i >= world.getMinHeight(); i++) {
-            Block block = world.getBlockAt(start.getBlockX(), start.getBlockY() - i, start.getBlockZ());
+        if (stack.getAmount() == 1) item.remove();
+        else item.setItemStack(stack.subtract());
+        if (bore.remaining > 0) drilling.add(bore);
+    }
+
+    private boolean mineNext(Bore bore) {
+        Player player = bore.player;
+        Location cursor = bore.cursor;
+        if (!player.isOnline() || !cursor.isWorldLoaded() || player.getWorld() != cursor.getWorld()
+                || !cursor.isChunkLoaded()) return false;
+        if (player.getGameMode() != GameMode.SURVIVAL && player.getGameMode() != GameMode.CREATIVE) return false;
+        while (bore.remaining > 0 && cursor.getBlockY() >= cursor.getWorld().getMinHeight()) {
+            Block block = cursor.getBlock();
+            cursor.subtract(0, 1, 0);
+            bore.remaining--;
             Material type = block.getType();
             if (type.isAir() || block.isLiquid()) continue;
             if (type.getHardness() < 0 || locks.locked(block) || ArtifactBlocks.protectedAt(player, block)) break;
             BlockBreakEvent event = new BlockBreakEvent(block, player);
             if (!event.callEvent() || type != block.getType() || locks.locked(block)) break;
             if (event.isDropItems()) {
-                if (!block.breakNaturally(pick, true, false)) break;
+                if (!block.breakNaturally(bore.pick, true, false)) break;
             } else {
                 block.setType(Material.AIR);
             }
-            mined = true;
+            return true;
         }
-        if (!mined) return;
-        if (stack.getAmount() == 1) item.remove();
-        else item.setItemStack(stack.subtract());
+        return false;
     }
 }

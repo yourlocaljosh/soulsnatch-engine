@@ -24,9 +24,11 @@ final class CombatTags implements Listener {
     private final Souls souls;
     private final LogoutBodies bodies;
     private final SoulUrns urns;
+    private final Shrines shrines;
     final PearlLimit pearls;
 
-    CombatTags(Souls souls, LogoutBodies bodies, RespawnProtection protection, SoulUrns urns) {
+    CombatTags(Souls souls, LogoutBodies bodies, RespawnProtection protection, SoulUrns urns, Shrines shrines) {
+        this.shrines = shrines;
         this.urns = urns;
         this.protection = protection;
         this.souls = souls;
@@ -86,14 +88,22 @@ final class CombatTags implements Listener {
         Component held = heldStatus(player, inventory.getItemInMainHand());
         if (held == null) held = heldStatus(player, inventory.getItemInOffHand());
         if (held != null) bar = held;
-        if (ticks > 0) bar = bar.append(divider).append(
-                Component.text(pearls.used(id) + "/" + PearlLimit.LIMIT, NamedTextColor.LIGHT_PURPLE));
+        if (ticks > 0) {
+            bar = bar.append(divider).append(
+                    Component.text(pearls.used(id) + "/" + PearlLimit.LIMIT, NamedTextColor.LIGHT_PURPLE));
+        } else if (pearls.recoveryTicks(id) > 0) {
+            String cap = String.format(java.util.Locale.ROOT, "PEARL CAP %.2fs", pearls.recoveryTicks(id) / 20.0);
+            bar = bar.append(divider).append(Component.text(cap, NamedTextColor.LIGHT_PURPLE));
+        }
         Component distance = urns.deliveryDistance(player);
         if (distance != null) bar = bar.append(divider).append(distance);
+        Component timer = shrines.timer(player);
+        if (timer != null) bar = bar.append(divider).append(timer);
         player.sendActionBar(bar);
     }
 
     private Component heldStatus(Player player, org.bukkit.inventory.ItemStack item) {
+        if (StaffOfHeaven.isStaff(item)) return StaffOfHeaven.COOLDOWN.timer(player);
         if (Shovelry.isShovel(item)) return Shovelry.COOLDOWN.timer(player);
         if (XvbfBlade.isBlade(item)) return XvbfBlade.COOLDOWN.timer(player);
         if (RenionRing.isRing(item)) return RenionRing.COOLDOWN.timer(player);
@@ -124,7 +134,7 @@ final class CombatTags implements Listener {
                     player.sendMessage(Component.text("You have exited combat", NamedTextColor.GREEN));
                 }
             }
-            if (refresh) show(player);
+            if (refresh || (!tagged(id) && pearls.recoveryTicks(id) > 0) || shrines.nearRitual(player)) show(player);
         }
     }
 

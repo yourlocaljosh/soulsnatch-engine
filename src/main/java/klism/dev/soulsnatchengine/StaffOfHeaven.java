@@ -1,5 +1,6 @@
 package klism.dev.soulsnatchengine;
 
+import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -27,9 +28,11 @@ import static net.kyori.adventure.text.format.TextDecoration.*;
 
 final class StaffOfHeaven implements Listener {
     private static final NamespacedKey KEY = new NamespacedKey("soulsnatch-engine", "staff_of_heaven");
+    static final AbilityCooldown COOLDOWN = new AbilityCooldown(KEY, "Staff of Heaven", Duration.ofSeconds(210));
     private static final int DURATION = 20 * 20;
+    private static final int FALL_IMMUNITY = 30 * 20;
     private static final int LIFETIME = 5 * 20;
-    private final Map<Player, Long> active = new HashMap<>();
+    private final Map<Player, Long> activatedAt = new HashMap<>();
     private final Map<Block, Cloud> clouds = new HashMap<>();
     private long now;
 
@@ -50,20 +53,24 @@ final class StaffOfHeaven implements Listener {
         ItemStack staff = ItemStack.of(Material.BLAZE_ROD);
         staff.editMeta(meta -> {
             meta.itemName(text("Staff of Heaven", WHITE, BOLD));
-            meta.lore(List.of(text("Activate to become immune to fall damage, Speed 1, and generate clouds beneath your feet. Clouds are not generate if you're sneaking.", GRAY).decoration(ITALIC, false)));
+            meta.lore(List.of(text("Activate for 30s of fall damage immunity, 20s of Speed I and clouds beneath your feet. Sneaking pauses cloud generation. 3.5 minute cooldown.", GRAY).decoration(ITALIC, false)));
             meta.getPersistentDataContainer().set(KEY, PersistentDataType.BOOLEAN, true);
         });
         return Artifacts.markActive(staff);
     }
 
+    static boolean isStaff(ItemStack item) {
+        return item != null && item.getType() == Material.BLAZE_ROD
+                && item.getPersistentDataContainer().has(KEY, PersistentDataType.BOOLEAN);
+    }
+
     @EventHandler(ignoreCancelled = true)
     public void swap(PlayerSwapHandItemsEvent event) {
         Player player = event.getPlayer();
-        ItemStack staff = event.getOffHandItem();
-        if (!player.isSneaking() || staff == null || staff.getType() != Material.BLAZE_ROD
-                || !staff.getPersistentDataContainer().has(KEY, PersistentDataType.BOOLEAN)) return;
+        if (!player.isSneaking() || !isStaff(event.getOffHandItem())) return;
         event.setCancelled(true);
-        if (restricted(player) || active.putIfAbsent(player, now + DURATION) != null) return;
+        if (restricted(player) || activatedAt.containsKey(player) || !COOLDOWN.start(player)) return;
+        activatedAt.put(player, now);
         player.addPotionEffect(new PotionEffect(PotionEffectType.SPEED, DURATION, 0));
     }
 
@@ -73,8 +80,10 @@ final class StaffOfHeaven implements Listener {
 
     void tick() {
         now++;
-        active.entrySet().removeIf(entry -> entry.getValue() <= now);
-        for (Player player : active.keySet()) {
+        activatedAt.values().removeIf(start -> now - start >= FALL_IMMUNITY);
+        for (var entry : activatedAt.entrySet()) {
+            if (now - entry.getValue() >= DURATION) continue;
+            Player player = entry.getKey();
             if (player.isSneaking() || restricted(player)) continue;
             Location feet = player.getLocation();
             World world = feet.getWorld();
@@ -111,17 +120,17 @@ final class StaffOfHeaven implements Listener {
     @EventHandler
     public void damage(EntityDamageEvent event) {
         if (event.getCause() == EntityDamageEvent.DamageCause.FALL
-                && event.getEntity() instanceof Player player && active.containsKey(player)) event.setCancelled(true);
+                && event.getEntity() instanceof Player player && activatedAt.containsKey(player)) event.setCancelled(true);
     }
 
     @EventHandler
     public void quit(PlayerQuitEvent event) {
-        active.remove(event.getPlayer());
+        activatedAt.remove(event.getPlayer());
     }
 
     @EventHandler(ignoreCancelled = true)
     public void death(PlayerDeathEvent event) {
-        active.remove(event.getEntity());
+        activatedAt.remove(event.getEntity());
     }
 
     @EventHandler
@@ -164,6 +173,6 @@ final class StaffOfHeaven implements Listener {
     void close() {
         clouds.forEach((block, cloud) -> cloud.restore(block));
         clouds.clear();
-        active.clear();
+        activatedAt.clear();
     }
 }

@@ -4,6 +4,7 @@ import io.papermc.paper.event.player.PlayerItemCooldownEvent;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
+import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.entity.EnderPearl;
 import org.bukkit.entity.Player;
@@ -15,7 +16,7 @@ import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 
 final class PearlLimit implements Listener {
-    static final int LIMIT = 16;
+    static final int LIMIT = 8;
     private static final int COOLDOWN = 4 * 20;
     private static final int RECOVERY = 60 * 20;
     private final Map<UUID, Usage> players = new HashMap<>();
@@ -59,13 +60,27 @@ final class PearlLimit implements Listener {
     }
 
     void tick() {
-        players.entrySet().removeIf(entry -> entry.getValue().tick(
-                tags.tagged(entry.getKey()) || bodies.hasBody(entry.getKey())));
+        players.entrySet().removeIf(entry -> {
+            UUID id = entry.getKey();
+            Usage usage = entry.getValue();
+            boolean wasUsed = usage.used > 0;
+            boolean finished = usage.tick(tags.tagged(id) || bodies.hasBody(id));
+            if (wasUsed && usage.used == 0) {
+                Player player = Bukkit.getPlayer(id);
+                if (player != null) tags.show(player);
+            }
+            return finished;
+        });
     }
 
     int used(UUID id) {
         Usage usage = players.get(id);
         return usage == null ? 0 : usage.used;
+    }
+
+    int recoveryTicks(UUID id) {
+        Usage usage = players.get(id);
+        return usage == null || usage.used == 0 ? 0 : usage.recovery;
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)

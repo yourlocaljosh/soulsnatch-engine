@@ -197,7 +197,7 @@ final class ToulAbility implements Listener {
     }
 
     private static void ring(Player target, Location origin) {
-        if (target.getLocation().distanceSquared(origin) > 16 * 16) return;
+        if (target.getLocation().distanceSquared(origin) > 32 * 32) return;
         target.playSound(origin, Sound.BLOCK_BELL_USE, 2f, 1f);
         target.addPotionEffect(new PotionEffect(PotionEffectType.GLOWING, 60, 0));
     }

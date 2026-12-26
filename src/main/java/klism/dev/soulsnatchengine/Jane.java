@@ -24,7 +24,7 @@ final class Jane implements Listener {
     private final Set<Echo> pending = new HashSet<>();
     private Echo repeating;
 
-    private record Echo(LivingEntity victim, DamageSource source, String name, double raw, double amount) {}
+    private record Echo(LivingEntity victim, DamageSource source, double raw, double amount) {}
 
     Jane(SoulsnatchEngine plugin) {
         this.plugin = plugin;
@@ -80,12 +80,10 @@ final class Jane implements Listener {
                 && arrow.equals(repeating.source().getDirectEntity())) {
             victim.getWorld().spawnParticle(Particle.DRIPPING_LAVA,
                     victim.getLocation().add(0, victim.getHeight() * .75, 0), 24, .3, .35, .3, 0);
-            if (victim instanceof Player player) player.sendMessage("Hit by " + repeating.name() + "'s Jane!");
             return;
         }
-        String name = arrow.getPersistentDataContainer().get(SHOOTER, STRING);
-        if (name == null || event.getDamage(BLOCKING) < 0) return;
-        Echo echo = new Echo(victim, event.getDamageSource(), name, event.getDamage(), amount(event));
+        if (!arrow.getPersistentDataContainer().has(SHOOTER, STRING) || event.getDamage(BLOCKING) < 0) return;
+        Echo echo = new Echo(victim, event.getDamageSource(), event.getDamage(), amount(event));
         pending.add(echo);
         Bukkit.getScheduler().runTaskLater(plugin, () -> repeat(echo), 20);
     }

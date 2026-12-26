@@ -67,10 +67,6 @@ final class UrnRewards {
         return null;
     }
 
-    static void artifact(Player player) {
-        give(player, Artifacts.random());
-    }
-
     static void gear(Player player, Component title) {
         var choices = new ArrayList<>(GEAR);
         Collections.shuffle(choices);

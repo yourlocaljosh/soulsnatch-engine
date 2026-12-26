@@ -5,6 +5,10 @@ main: klism.dev.soulsnatchengine.SoulsnatchEngine
 api-version: '26.4'
 load: POSTWORLD
 commands:
+  shrine:
+    description: Configure and start shrine events
+    usage: /shrine setup <id> | /shrine recipe <create|reward> <name> | /shrine start [id] [recipename]
+    permission: soulsnatch.shrine
   lockbypassmode:
     description: Toggle operator access to locked barrels
     usage: /lockbypassmode
@@ -12,14 +16,17 @@ commands:
   locks:
     description: List your locked barrels by world and coordinates
     usage: /locks
+  stock:
+    description: View available artifact stock or set its total
+    usage: /stock [artifact] [total]
+    permission: soulsnatch.stock
   soulgive:
     description: Give yourself a custom item for debugging
     usage: /soulgive <certificate_of_blessing|attaxolotl_shield|drill|arrow_deflect_charm|renion_ring|selettolens_combo_sword|jane|vincents_sword|souris_shovel|junipers_axe|staff_of_heaven>
     permission: soulsnatch.soulgive
   urn:
-    description: Spawn urns, set their shrine or reset the objective
-    usage: /urn spawn [soul|gear] [value] | /urn spawn artifact | /urn end <x> <y> <z> | /urn reset
-    permission: soulsnatch.urn
+    description: Check the next urn or manage urn spawns
+    usage: /urn | /urn setup <0-3> | /urn spawn [soul|gear] [value] | /urn spawn artifact | /urn end <x> <y> <z> | /urn reset
   removepacified:
     description: Clear pacification for yourself or a player
     usage: /removepacified [player]
@@ -52,11 +59,15 @@ commands:
   bookofdeath:
     description: Browse the history of player kills
 permissions:
+  soulsnatch.shrine:
+    default: op
   soulsnatch.lockbypassmode:
     default: op
   soulsnatch.removepacified:
     default: op
   soulsnatch.removeinvincibility:
+    default: op
+  soulsnatch.stock:
     default: op
   soulsnatch.soulgive:
     default: op

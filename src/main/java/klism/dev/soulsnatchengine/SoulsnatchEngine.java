@@ -29,7 +29,11 @@ public final class SoulsnatchEngine extends JavaPlugin {
         getServer().getPluginManager().registerEvents(ring, this);
         bodies = new LogoutBodies(this, souls);
         Blessings blessings = new Blessings(bodies);
-        Artifacts artifacts = new Artifacts();
+        Artifacts artifacts = new Artifacts(store);
+        shrines = new Shrines(store, artifacts);
+        getCommand("shrine").setExecutor(new ShrineSetup(getDataFolder(), shrines));
+        getServer().getPluginManager().registerEvents(shrines, this);
+        getCommand("stock").setExecutor(artifacts);
         getCommand("soulgive").setExecutor(artifacts);
         getServer().getPluginManager().registerEvents(artifacts, this);
         getServer().getPluginManager().registerEvents(new ArrowDeflectCharm(), this);
@@ -48,8 +52,8 @@ public final class SoulsnatchEngine extends JavaPlugin {
         getServer().getPluginManager().registerEvents(blessings, this);
         protection = new RespawnProtection(bodies, souls);
         getServer().getPluginManager().registerEvents(protection, this);
-        urns = new SoulUrns(this, souls);
-        CombatTags tags = new CombatTags(souls, bodies, protection, urns);
+        urns = new SoulUrns(this, souls, artifacts);
+        CombatTags tags = new CombatTags(souls, bodies, protection, urns, shrines);
         souls.start(tags);
         getCommand("urn").setExecutor(urns);
         getServer().getPluginManager().registerEvents(urns, this);
@@ -75,6 +79,7 @@ public final class SoulsnatchEngine extends JavaPlugin {
             ring.tick();
             drills.tick();
             shield.tick();
+            shrines.tick();
             tags.tick();
             bodies.tick();
         }, 1, 1);
@@ -82,6 +87,7 @@ public final class SoulsnatchEngine extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (shrines != null) shrines.close();
         if (staff != null) staff.close();
         potions.close();
         if (blade != null) blade.close();
@@ -101,6 +107,7 @@ public final class SoulsnatchEngine extends JavaPlugin {
     private StaffOfHeaven staff;
     private XvbfBlade blade;
     private RenionRing ring;
+    private Shrines shrines;
     private SoulUrns urns;
     private LogoutBodies bodies;
     private SoulStore store;
