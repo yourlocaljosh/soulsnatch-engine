@@ -1,5 +1,11 @@
 package klism.dev.soulsnatchengine;
 
+import io.papermc.paper.event.player.PlayerArmSwingEvent;
+import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.entity.LivingEntity;
+import org.bukkit.event.EventPriority;
+import org.bukkit.inventory.EquipmentSlot;
 import java.time.Duration;
 import java.util.*;
 import org.bukkit.*;
@@ -26,6 +32,7 @@ final class RenionRing implements Listener {
     private final Map<Player, Integer> hidden = new HashMap<>();
     private final SoulsnatchEngine plugin;
     private final Souls souls;
+    private final Map<UUID, Integer> attacks = new HashMap<>();
 
     RenionRing(SoulsnatchEngine plugin, Souls souls) {
         this.plugin = plugin;
@@ -75,6 +82,34 @@ final class RenionRing implements Listener {
         }
     }
 
+    // A normal entity attack already accounts for the following swing packet.
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void attack(PrePlayerAttackEntityEvent event) {
+        if (!hidden.isEmpty()) attacks.put(event.getPlayer().getUniqueId(), Bukkit.getCurrentTick());
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void swing(PlayerArmSwingEvent event) {
+        if (hidden.isEmpty() || event.getHand() != EquipmentSlot.HAND) return;
+        Player attacker = event.getPlayer();
+        UUID id = attacker.getUniqueId();
+        Integer last = attacks.remove(id);
+        if (last != null && Bukkit.getCurrentTick() - last <= 1) return;
+        if (attacker.isDead() || attacker.getGameMode() == GameMode.SPECTATOR) return;
+
+        // Hidden players cannot be targeted by the client. Resolve the first hit server-side.
+        var eye = attacker.getEyeLocation();
+        double reach = attacker.getAttribute(Attribute.ENTITY_INTERACTION_RANGE).getValue();
+        var hit = attacker.getWorld().rayTrace(eye, eye.getDirection(), reach,
+                FluidCollisionMode.NEVER, true, 0, entity -> entity instanceof LivingEntity
+                        && !entity.equals(attacker) && !entity.isDead()
+                        && (!(entity instanceof Player p) || p.getGameMode() != GameMode.SPECTATOR));
+        if (hit != null && hit.getHitEntity() instanceof Player target && hidden.containsKey(target)) {
+            attacker.attack(target);
+            attacks.remove(id);
+        }
+    }
+
     void tick() {
         if (hidden.isEmpty()) return;
         for (Player player : List.copyOf(hidden.keySet())) {
@@ -110,6 +145,7 @@ final class RenionRing implements Listener {
 
     @EventHandler
     public void quit(PlayerQuitEvent event) {
+        attacks.remove(event.getPlayer().getUniqueId());
         pause(event.getPlayer());
     }
 

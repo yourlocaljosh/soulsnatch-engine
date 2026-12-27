@@ -183,6 +183,12 @@ final class Shrines implements Listener {
         return active != null && active.initiator != null && active.effects.nearby(player);
     }
 
+    Component distance(Player player) {
+        if (active == null || !player.getWorld().equals(active.at.getWorld())) return null;
+        long meters = Math.round(player.getLocation().toBlockLocation().distance(active.at.toBlockLocation()));
+        return text("SHRINE " + meters + "m", net.kyori.adventure.text.format.NamedTextColor.YELLOW);
+    }
+
     Component timer(Player player) {
         if (!nearRitual(player)) return null;
         if (active.timer == null) active.timer = ShrineMessages.timer(active.remaining);

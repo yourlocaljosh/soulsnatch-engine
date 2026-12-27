@@ -16,7 +16,6 @@ record AbilityCooldown(NamespacedKey key, String title, Duration duration) {
         long now = System.currentTimeMillis();
         if (data.getOrDefault(key, LONG, 0L) > now) return false;
         data.set(key, LONG, now + duration.toMillis());
-        player.sendActionBar(timer(player));
         return true;
     }
 

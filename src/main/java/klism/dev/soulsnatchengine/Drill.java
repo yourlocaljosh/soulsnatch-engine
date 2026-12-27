@@ -80,7 +80,6 @@ final class Drill implements Listener {
         ItemStack stack = event.getItem().clone();
         stack.editMeta(meta -> meta.getPersistentDataContainer().set(DEPTH, INTEGER, next));
         inventory.setItem(event.getHand(), stack);
-        player.sendActionBar(status(next));
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)

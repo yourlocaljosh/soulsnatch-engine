@@ -6,6 +6,11 @@ import java.util.UUID;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
 import org.bukkit.Bukkit;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.event.entity.EntityResurrectEvent;
+import org.bukkit.persistence.PersistentDataType;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -70,6 +75,34 @@ final class CombatTags implements Listener {
         return "%02d:%02d".formatted(seconds / 60, seconds % 60);
     }
 
+
+    private static final NamespacedKey TOTEM_END = new NamespacedKey("soulsnatch-engine", "totem_end");
+
+    private static int totemSeconds(Player player) {
+        long end = player.getPersistentDataContainer().getOrDefault(TOTEM_END, PersistentDataType.LONG, 0L);
+        return (int) Math.ceilDiv(Math.max(0L, end - System.currentTimeMillis()), 1000L);
+    }
+
+    private static boolean usingTotem(EntityResurrectEvent event, Player player) {
+        return event.getHand() != null
+                && player.getInventory().getItem(event.getHand()).getType() == Material.TOTEM_OF_UNDYING;
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void checkTotem(EntityResurrectEvent event) {
+        if (event.getEntity() instanceof Player player && usingTotem(event, player)
+                && totemSeconds(player) > 0) event.setCancelled(true);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void startTotemTimer(EntityResurrectEvent event) {
+        if (event.getEntity() instanceof Player player && usingTotem(event, player)) {
+            player.getPersistentDataContainer().set(TOTEM_END, PersistentDataType.LONG,
+                    System.currentTimeMillis() + 300_000L);
+            show(player);
+        }
+    }
+
     void show(Player player) {
         UUID id = player.getUniqueId();
         int ticks = remaining.getOrDefault(id, 0);
@@ -82,7 +115,8 @@ final class CombatTags implements Listener {
             bar = bar.append(Component.text("Regenerating " + clock(regen), NamedTextColor.DARK_AQUA))
                     .append(divider);
         }
-        bar = bar.append(Component.text(souls.balance(id), NamedTextColor.DARK_AQUA));
+        Component balance = Component.text(souls.balance(id), NamedTextColor.DARK_AQUA);
+        bar = bar.append(balance);
         if (ticks > 0 || exiting.containsKey(id)) {
             bar = bar.append(divider).append(ticks > 0
                     ? Component.text("IN COMBAT - " + ((ticks + 19) / 20) + "s", NamedTextColor.RED)
@@ -92,7 +126,10 @@ final class CombatTags implements Listener {
         var inventory = player.getInventory();
         Component held = heldStatus(player, inventory.getItemInMainHand());
         if (held == null) held = heldStatus(player, inventory.getItemInOffHand());
-        if (held != null) bar = held;
+        if (held != null) bar = balance.append(divider).append(held);
+        int cooldown = totemSeconds(player);
+        if (cooldown > 0) bar = bar.append(divider).append(
+                Component.text("TOTEM CD " + clock(cooldown), NamedTextColor.YELLOW, TextDecoration.BOLD));
         if (ticks > 0) {
             bar = bar.append(divider).append(
                     Component.text(pearls.used(id) + "/" + PearlLimit.LIMIT, NamedTextColor.LIGHT_PURPLE));
@@ -104,6 +141,8 @@ final class CombatTags implements Listener {
         if (distance != null) bar = bar.append(divider).append(distance);
         Component expiry = urns.expiryTimer(player);
         if (expiry != null) bar = bar.append(divider).append(expiry);
+        Component shrineDistance = held == null ? null : shrines.distance(player);
+        if (shrineDistance != null) bar = bar.append(divider).append(shrineDistance);
         Component timer = shrines.timer(player);
         if (timer != null) bar = bar.append(divider).append(timer);
         player.sendActionBar(bar);

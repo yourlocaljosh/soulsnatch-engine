@@ -32,7 +32,6 @@ import static org.bukkit.event.entity.EntityDamageEvent.DamageModifier.*;
 final class ComboSword implements Listener {
     private static final NamespacedKey KEY = new NamespacedKey("soulsnatch-engine", "combo_sword");
     private final Map<UUID, Combo> combos = new HashMap<>();
-    private final Map<UUID, Player> players = new HashMap<>();
 
     private final XvbfBlade blade;
 
@@ -80,7 +79,6 @@ final class ComboSword implements Listener {
     // or shield block accounts for one swing. An unmatched swing is a miss.
     @EventHandler(priority = EventPriority.MONITOR)
     public void attempt(PrePlayerAttackEntityEvent event) {
-        players.put(event.getPlayer().getUniqueId(), event.getPlayer());
         UUID id = event.getPlayer().getUniqueId();
         Combo combo = combos.get(id);
         if (combo == null) return;
@@ -94,7 +92,6 @@ final class ComboSword implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void swing(PlayerArmSwingEvent event) {
-        players.put(event.getPlayer().getUniqueId(), event.getPlayer());
         if (event.getHand() != EquipmentSlot.HAND) return;
         UUID id = event.getPlayer().getUniqueId();
         Combo combo = combos.get(id);
@@ -127,7 +124,6 @@ final class ComboSword implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void hit(EntityDamageByEntityEvent event) {
-        if (event.getDamager() instanceof Player attacker) players.put(attacker.getUniqueId(), attacker);
         boolean landed = landed(event);
         if (landed && event.getEntity() instanceof Player victim) combos.remove(victim.getUniqueId());
         if (event.getCause() != ENTITY_ATTACK || !(event.getDamager() instanceof Player attacker)) return;
@@ -166,8 +162,6 @@ final class ComboSword implements Listener {
 
     private void clear(UUID id) {
         combos.remove(id);
-        Player player = players.remove(id);
-        if (player != null && player.isOnline()) player.sendActionBar(Component.empty());
         combos.values().removeIf(combo -> combo.target.equals(id));
     }
 
