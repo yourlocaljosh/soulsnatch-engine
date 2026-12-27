@@ -60,13 +60,19 @@ final class Shovelry implements Listener {
         Location at = player.getLocation();
         World world = at.getWorld();
         world.playSound(at, Sound.ENTITY_ELDER_GUARDIAN_HURT, 1, 1);
-        // Round up to keep partial floor blocks such as bottom slabs intact.
-        int feet = (int) Math.ceil(at.getY());
-        int bottom = Math.max(world.getMinHeight(), feet);
-        int top = Math.min(world.getMaxHeight() - 1, feet + 4);
+        int feet = at.getBlockY();
+        // Only round up for ordinary blocks, so partial floors survive.
+        int solidStart = (int) Math.ceil(at.getY());
+        int bottom = Math.max(world.getMinHeight(), feet - 2);
+        int top = Math.min(world.getMaxHeight() - 1, solidStart + 3);
         for (int x = at.getBlockX() - 2; x <= at.getBlockX() + 2; x++) {
             for (int z = at.getBlockZ() - 2; z <= at.getBlockZ() + 2; z++) {
-                for (int y = bottom; y <= top; y++) clear(player, world.getBlockAt(x, y, z));
+                for (int y = bottom; y <= top; y++) {
+                    Block block = world.getBlockAt(x, y, z);
+                    boolean webOrLiquid = block.getType() == Material.COBWEB || block.isLiquid();
+                    if (webOrLiquid ? y > feet + 3 : y < solidStart) continue;
+                    clear(player, block);
+                }
             }
         }
     }
