@@ -39,7 +39,8 @@ public final class SoulsnatchEngine extends JavaPlugin {
         Artifacts artifacts = new Artifacts(store);
         shrines = new Shrines(store, artifacts);
         getServer().getPluginManager().registerEvents(new ShrineChest(this), this);
-        getCommand("shrine").setExecutor(new ShrineSetup(getDataFolder(), shrines));
+        ShrineSetup shrineSetup = new ShrineSetup(getDataFolder(), shrines);
+        getCommand("shrine").setExecutor(shrineSetup);
         getServer().getPluginManager().registerEvents(shrines, this);
         getCommand("stock").setExecutor(artifacts);
         getCommand("soulgive").setExecutor(artifacts);
@@ -72,7 +73,7 @@ public final class SoulsnatchEngine extends JavaPlugin {
         getCommand("bookofdeath").setExecutor(book);
         getCommand("kit").setExecutor(kits);
         for (String name : java.util.List.of("touls", "bouls", "logtouls", "soulstats",
-                "modifysouls", "resetkitcooldown", "removepacified", "removeinvincibility")) {
+                "forfeitgrace", "modifysouls", "resetkitcooldown", "removepacified", "removeinvincibility")) {
             getCommand(name).setExecutor(souls);
         }
         getServer().getScheduler().runTaskTimer(this, souls::checkpointProtection, 600, 600);
@@ -87,7 +88,7 @@ public final class SoulsnatchEngine extends JavaPlugin {
             ring.tick();
             drills.tick();
             shield.tick();
-            shrines.tick();
+            shrineSetup.tick();
             tags.tick();
             bodies.tick();
         }, 1, 1);

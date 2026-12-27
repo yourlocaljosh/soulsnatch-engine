@@ -29,12 +29,14 @@ final class ShrineSetup implements TabExecutor {
     private final Map<String, Location> sites;
     final Map<String, Recipe> recipes = new LinkedHashMap<>();
     private final File file;
+    private long nextSpawn = -1; // Disabled until an admin starts the cycle.
 
     ShrineSetup(File folder, Shrines shrines) {
         this.shrines = shrines;
         sites = shrines.sites;
         file = new File(folder, "shrines.yml");
         var data = YamlConfiguration.loadConfiguration(file);
+        nextSpawn = data.getLong("nextSpawn", -1);
         for (String id : data.getStringList("ids")) {
             Location site = data.getLocation("sites." + sites.size());
             sites.put(id, site);
@@ -49,6 +51,16 @@ final class ShrineSetup implements TabExecutor {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0) return false;
+        if (args.length == 2 && args[0].equalsIgnoreCase("cycle") && args[1].equalsIgnoreCase("begin")) {
+            if (sites.isEmpty()) sender.sendMessage("Set a site with /shrine setup <id> first.");
+            else if (nextSpawn >= 0) sender.sendMessage("The shrine cycle is already running.");
+            else {
+                schedule(0);
+                sender.sendMessage("Shrine cycle started.");
+                tryStart(sender);
+            }
+            return true;
+        }
         if (args[0].equalsIgnoreCase("start") && args.length <= 3) {
             shrines.start(sender, args.length >= 2 ? args[1] : null, args.length == 3 ? args[2] : null, recipes);
             return true;
@@ -111,9 +123,10 @@ final class ShrineSetup implements TabExecutor {
     public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0) return List.of();
         java.util.Collection<String> choices = switch (args.length) {
-            case 1 -> List.of("setup", "recipe", "start");
+            case 1 -> List.of("setup", "recipe", "start", "cycle");
             case 2 -> switch (args[0].toLowerCase(Locale.ROOT)) {
                 case "recipe" -> List.of("create", "reward");
+                case "cycle" -> List.of("begin");
                 case "setup", "start" -> sites.keySet();
                 default -> List.of();
             };
@@ -125,9 +138,33 @@ final class ShrineSetup implements TabExecutor {
         return choices.stream().filter(s -> s.toLowerCase(Locale.ROOT).startsWith(prefix)).toList();
     }
 
+    void tick() {
+        boolean running = shrines.running();
+        shrines.tick();
+        if (nextSpawn < 0 || shrines.running()) return;
+        if (running) schedule(3_600_000L);
+        else if (System.currentTimeMillis() >= nextSpawn) tryStart(org.bukkit.Bukkit.getConsoleSender());
+    }
+
+    private void tryStart(CommandSender sender) {
+        if (shrines.running()) return;
+        shrines.start(sender, null, null, recipes);
+        if (!shrines.running()) schedule(60_000L);
+    }
+
+    private void schedule(long delay) {
+        nextSpawn = System.currentTimeMillis() + delay;
+        try {
+            save();
+        } catch (IOException error) {
+            org.bukkit.Bukkit.getLogger().log(java.util.logging.Level.SEVERE, "Cannot save shrine cycle", error);
+        }
+    }
+
     // Use numeric paths so dots in admin-supplied names don't create nested keys.
     void save() throws IOException {
         var data = new YamlConfiguration();
+        data.set("nextSpawn", nextSpawn);
         data.set("ids", List.copyOf(sites.keySet()));
         int index = 0;
         for (Location site : sites.values()) data.set("sites." + index++, site);

@@ -195,6 +195,10 @@ final class Shrines implements Listener {
         return active.timer;
     }
 
+    boolean running() {
+        return active != null;
+    }
+
     void tick() {
         Active event = active;
         if (event == null) return;

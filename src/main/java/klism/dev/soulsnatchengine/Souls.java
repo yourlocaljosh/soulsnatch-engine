@@ -61,7 +61,11 @@ final class Souls implements Listener, CommandExecutor {
     }
 
     private void connect(Player player) {
-        Account a = store.players.computeIfAbsent(player.getUniqueId(), id -> new Account(id, player.getName()));
+        Account a = store.players.computeIfAbsent(player.getUniqueId(), id -> {
+            Account fresh = new Account(id, player.getName());
+            if (!player.hasPlayedBefore()) fresh.graceTicks = GRACE;
+            return fresh;
+        });
         a.name = player.getName();
         if (a.resetKits) {
             kits.reset(player);
@@ -156,6 +160,14 @@ final class Souls implements Listener, CommandExecutor {
         score.numberFormat(io.papermc.paper.scoreboard.numbers.NumberFormat.fixed(label));
     }
 
+    private static final int GRACE = 30 * 60 * 20;
+    private static final int FORFEIT_AT = GRACE - 10 * 60 * 20;
+
+    int graceTicks(UUID id) {
+        Account a = store.players.get(id);
+        return a == null ? 0 : a.graceTicks;
+    }
+
     int pacifiedTicks(UUID id) {
         Account a = store.players.get(id);
         return a == null ? 0 : a.pacifiedTicks;
@@ -195,6 +207,11 @@ final class Souls implements Listener, CommandExecutor {
         UUID id = player.getUniqueId();
         Account a = store.players.get(id);
         if (a == null) return;
+        boolean graceEnded = a.graceTicks > 0 && --a.graceTicks == 0;
+        if (a.graceTicks == FORFEIT_AT) {
+            store.save(List.of(a), null);
+            player.sendMessage(text("You can now forfeit your grace period with /forfeitgrace", RED));
+        }
         boolean invincibilityEnded = a.invincibleTicks > 0 && --a.invincibleTicks == 0;
         boolean protectionEnded = a.pacifiedTicks > 0 && --a.pacifiedTicks == 0;
         if (protectionEnded) RespawnProtection.clearRetaliation(player);
@@ -204,19 +221,19 @@ final class Souls implements Listener, CommandExecutor {
         }
         boolean restored = a.regenTicks > 0 && --a.regenTicks == 0;
         if (restored) a.souls = 10;
-        if (restored || protectionEnded || invincibilityEnded) store.save(List.of(a), null);
+        if (graceEnded || restored || protectionEnded || invincibilityEnded) store.save(List.of(a), null);
         if (restored) refresh();
     }
 
     void saveProtection(UUID id) {
         Account a = store.players.get(id);
-        if (a != null && (a.pacifiedTicks > 0 || a.invincibleTicks > 0 || a.regenTicks > 0)) store.save(List.of(a), null);
+        if (a != null && (a.graceTicks > 0 || a.pacifiedTicks > 0 || a.invincibleTicks > 0 || a.regenTicks > 0)) store.save(List.of(a), null);
     }
 
     void checkpointProtection() {
         List<Account> active = Bukkit.getOnlinePlayers().stream()
                 .map(player -> store.players.get(player.getUniqueId()))
-                .filter(a -> a != null && (a.pacifiedTicks > 0 || a.invincibleTicks > 0 || a.regenTicks > 0)).toList();
+                .filter(a -> a != null && (a.graceTicks > 0 || a.pacifiedTicks > 0 || a.invincibleTicks > 0 || a.regenTicks > 0)).toList();
         if (!active.isEmpty()) store.save(active, null);
     }
 
@@ -370,6 +387,20 @@ final class Souls implements Listener, CommandExecutor {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         switch (command.getName()) {
+            case "forfeitgrace" -> {
+                if (args.length != 0 || !(sender instanceof Player player)) return false;
+                Account a = store.players.get(player.getUniqueId());
+                if (a == null || a.graceTicks == 0) {
+                    sender.sendMessage(text("You have no active grace period.", RED));
+                } else if (a.graceTicks > FORFEIT_AT) {
+                    sender.sendMessage(text("You can forfeit grace after 10 minutes of play.", RED));
+                } else {
+                    a.graceTicks = 0;
+                    store.save(List.of(a), null);
+                    sender.sendMessage(text("Your grace period has ended.", RED));
+                }
+                return true;
+            }
             case "removepacified", "removeinvincibility", "modifysouls", "resetkitcooldown" -> {
                 boolean clear = command.getName().startsWith("remove");
                 if (clear && args.length == 0 && sender instanceof Player self) args = new String[]{self.getName()};

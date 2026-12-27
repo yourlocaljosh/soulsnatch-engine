@@ -5,13 +5,16 @@ main: klism.dev.soulsnatchengine.SoulsnatchEngine
 api-version: '26.4'
 load: POSTWORLD
 commands:
+  forfeitgrace:
+    description: End first-join PvP protection after ten minutes
+    usage: /forfeitgrace
   drillrecipe:
     description: Edit the Drill crafting recipe
     usage: /drillrecipe
     permission: soulsnatch.drillrecipe
   shrine:
     description: Configure and start shrine events
-    usage: /shrine setup <id> | /shrine recipe <create|reward> <name> | /shrine start [id] [recipename]
+    usage: /shrine cycle begin | /shrine setup <id> | /shrine recipe <create|reward> <name> | /shrine start [id] [recipename]
     permission: soulsnatch.shrine
   lockbypassmode:
     description: Toggle operator access to locked barrels
@@ -30,7 +33,7 @@ commands:
     permission: soulsnatch.soulgive
   urn:
     description: Locate active urns, check the next spawn or manage urns
-    usage: /urn | /urn setup <0-3> | /urn spawn [soul|gear] [value] | /urn spawn artifact | /urn end <x> <y> <z> | /urn reset
+    usage: /urn | /urn cycle begin | /urn setup <0-3> | /urn spawn [soul|gear] [value] | /urn spawn artifact | /urn end <x> <y> <z> | /urn reset
   removepacified:
     description: Clear pacification for yourself or a player
     usage: /removepacified [player]

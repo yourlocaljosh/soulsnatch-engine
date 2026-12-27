@@ -10,7 +10,7 @@ final class SoulStore implements AutoCloseable {
         String name;
         int souls = 10, kills, deaths, daily;
         long gained, lost;
-        int pacifiedTicks, invincibleTicks, regenTicks;
+        int pacifiedTicks, invincibleTicks, graceTicks, regenTicks;
         boolean rewardDue, resetKits;
 
         Account(UUID id, String name) {
@@ -222,6 +222,13 @@ final class SoulStore implements AutoCloseable {
                 db.commit();
                 db.setAutoCommit(true);
             }
+            if (version < 6) {
+                db.setAutoCommit(false);
+                sql.executeUpdate("ALTER TABLE players ADD COLUMN graceTicks INTEGER NOT NULL DEFAULT 0");
+                sql.execute("PRAGMA user_version = 6");
+                db.commit();
+                db.setAutoCommit(true);
+            }
             sql.executeUpdate("""
                 CREATE TABLE IF NOT EXISTS artifact_stock (
                     id TEXT PRIMARY KEY, total INTEGER NOT NULL, issued INTEGER NOT NULL)
@@ -239,6 +246,7 @@ final class SoulStore implements AutoCloseable {
                     a.deaths = rows.getInt("deaths");
                     a.daily = rows.getInt("daily");
                     a.pacifiedTicks = rows.getInt("pacifiedTicks");
+                    a.graceTicks = rows.getInt("graceTicks");
                     a.invincibleTicks = rows.getInt("invincibleTicks");
                     a.regenTicks = rows.getInt("regenTicks");
                     a.resetKits = rows.getBoolean("resetKits");
@@ -306,7 +314,7 @@ final class SoulStore implements AutoCloseable {
         try {
             db.setAutoCommit(false);
             try (PreparedStatement update = db.prepareStatement(
-                    "INSERT OR REPLACE INTO players VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)")) {
+                    "INSERT OR REPLACE INTO players VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)")) {
                 for (Account a : accounts) {
                     update.setString(1, a.id.toString());
                     update.setString(2, a.name);
@@ -321,6 +329,7 @@ final class SoulStore implements AutoCloseable {
                     update.setInt(11, a.regenTicks);
                     update.setBoolean(12, a.resetKits);
                     update.setInt(13, a.invincibleTicks);
+                    update.setInt(14, a.graceTicks);
                     update.addBatch();
                 }
                 update.executeBatch();

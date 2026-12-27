@@ -123,7 +123,7 @@ final class SoulUrns implements Listener, TabExecutor {
         YamlConfiguration data = YamlConfiguration.loadConfiguration(file);
         shrine = data.getLocation("shrine");
         for (int i = 0; i < sites.length; i++) sites[i] = data.getLocation("sites." + i);
-        if (configured()) {
+        if (configured() && data.contains("nextKind")) {
             String savedKind = data.getString("nextKind");
             nextKind = savedKind == null ? rollKind() : Kind.valueOf(savedKind);
             nextSpawn = data.getLong("nextSpawn", System.currentTimeMillis() + 300_000L);
@@ -136,7 +136,7 @@ final class SoulUrns implements Listener, TabExecutor {
                 Kind kind = Kind.valueOf(entries.getString(index + ".kind", "SOUL"));
                 if (base != null && (kind == Kind.ARTIFACT || value > 0)) {
                     Urn urn = new Urn(base, kind, value, entries.getLocation(index + ".destination"));
-                    if (urn.destination != null) {
+                    if (urn.destination != null || entries.contains(index + ".expiresAt")) {
                         urn.expiresAt = entries.getLong(index + ".expiresAt", System.currentTimeMillis() + HOUR);
                         // Older versions could save several scheduled urns. Keep the last saved one.
                         if (scheduled != null) ground.remove(scheduled);
@@ -178,7 +178,7 @@ final class SoulUrns implements Listener, TabExecutor {
     }
 
     private boolean configured() {
-        return Arrays.stream(sites).allMatch(Objects::nonNull);
+        return Arrays.stream(sites).anyMatch(Objects::nonNull);
     }
 
     private static Kind rollKind() {
@@ -188,9 +188,15 @@ final class SoulUrns implements Listener, TabExecutor {
 
     private void spawnScheduled() {
         if (scheduled != null) return;
-        int site = ThreadLocalRandom.current().nextInt(sites.length);
-        // Flip the low bit to pair 0 with 1 and 2 with 3.
-        scheduled = new Urn(sites[site], nextKind, nextKind == Kind.ARTIFACT ? 0 : 50, sites[site ^ 1]);
+        var available = java.util.stream.IntStream.range(0, sites.length).filter(i -> sites[i] != null).toArray();
+        var random = ThreadLocalRandom.current();
+        int site = available[random.nextInt(available.length)];
+        Location end = sites[site ^ 1];
+        if (end == null && available.length > 1) {
+            int other = available[random.nextInt(available.length - 1)];
+            end = sites[other == site ? available[available.length - 1] : other];
+        }
+        scheduled = new Urn(sites[site], nextKind, nextKind == Kind.ARTIFACT ? 0 : 50, end);
         scheduled.expiresAt = System.currentTimeMillis() + HOUR;
         ground.add(scheduled);
         warningPending = true;
@@ -241,7 +247,7 @@ final class SoulUrns implements Listener, TabExecutor {
             sender.sendMessage(status(scheduled, at));
             return;
         }
-        sender.sendMessage(nextKind == null ? text("Urn spawns have not been set up.", DARK_GRAY)
+        sender.sendMessage(nextKind == null ? text("The urn cycle has not started.", DARK_GRAY)
                 : text().color(DARK_GRAY).append(nextKind.title).append(text(" spawns in "))
                         .append(duration(nextSpawn, false)).build());
     }
@@ -254,6 +260,16 @@ final class SoulUrns implements Listener, TabExecutor {
         }
         if (!sender.hasPermission("soulsnatch.urn")) {
             sender.sendMessage(text("You do not have permission to manage urns.", RED));
+            return true;
+        }
+        if (args.length == 2 && args[0].equalsIgnoreCase("cycle") && args[1].equalsIgnoreCase("begin")) {
+            if (!configured()) sender.sendMessage("Set a site with /urn setup <0-3> first.");
+            else if (nextKind != null) sender.sendMessage("The urn cycle is already running.");
+            else {
+                nextKind = rollKind();
+                spawnScheduled();
+                if (destination(scheduled) == null) sender.sendMessage("Set a delivery point with /urn end <x> <y> <z>.");
+            }
             return true;
         }
         if (args.length == 1 && args[0].equalsIgnoreCase("reset")) {
@@ -282,10 +298,7 @@ final class SoulUrns implements Listener, TabExecutor {
             int site = Integer.parseInt(args[1]);
             sites[site] = player.getLocation();
             sender.sendMessage("Urn site " + site + " set at " + coordinates(sites[site]) + ".");
-            if (nextKind == null && configured()) {
-                nextKind = rollKind();
-                spawnScheduled();
-            } else save();
+            save();
             return true;
         }
         try {
@@ -333,7 +346,8 @@ final class SoulUrns implements Listener, TabExecutor {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
         if (!sender.hasPermission("soulsnatch.urn")) return List.of();
-        List<String> choices = args.length == 1 ? List.of("spawn", "end", "reset", "setup")
+        List<String> choices = args.length == 1 ? List.of("spawn", "end", "reset", "setup", "cycle")
+                : args.length == 2 && args[0].equalsIgnoreCase("cycle") ? List.of("begin")
                 : args.length == 2 && args[0].equalsIgnoreCase("setup") ? List.of("0", "1", "2", "3")
                 : args.length == 2 && args[0].equalsIgnoreCase("spawn") ? List.of("soul", "gear", "artifact") : List.of();
         return choices.stream().filter(s -> s.startsWith(args[args.length - 1].toLowerCase(Locale.ROOT))).toList();
