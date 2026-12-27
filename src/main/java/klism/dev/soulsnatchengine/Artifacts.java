@@ -46,7 +46,6 @@ final class Artifacts implements TabExecutor, Listener {
             Map.entry("jane", Jane::create),
             Map.entry("vincents_sword", XvbfBlade::create),
             Map.entry("renion_ring", RenionRing::create),
-            Map.entry("drill", Drill::create),
             Map.entry("certificate_of_blessing", Blessings::certificate),
             Map.entry("attaxolotl_shield", AttaxolotlShield::create));
     private static final List<String> IDS = ITEMS.keySet().stream().sorted().toList();
@@ -130,11 +129,11 @@ final class Artifacts implements TabExecutor, Listener {
     Reward claimRandom() {
         var available = IDS.stream().filter(id -> store.stock(id).available() > 0).toList();
         if (available.isEmpty()) return null;
-        boolean bonus = available.stream().allMatch(id -> id.equals("drill") || id.equals("certificate_of_blessing"));
+        boolean bonus = available.equals(List.of("certificate_of_blessing"));
         var random = ThreadLocalRandom.current();
         String id = available.get(random.nextInt(available.size()));
         ItemStack reward = ITEMS.get(id).get();
-        reward.setAmount(store.claim(id, !bonus && id.equals("drill") ? random.nextInt(3, 6) : 1));
+        reward.setAmount(store.claim(id, 1));
         menu.refresh(id);
         return new Reward(reward, bonus ? 50 : 0);
     }
@@ -184,7 +183,7 @@ final class Artifacts implements TabExecutor, Listener {
             case "for_shovelry" -> "souris_shovel";
             default -> args[0].toLowerCase(Locale.ROOT);
         };
-        var factory = ITEMS.get(id);
+        Supplier<ItemStack> factory = !stock && id.equals("drill") ? Drill::create : ITEMS.get(id);
         if (factory == null) return false;
         if (stock) {
             if (args.length == 2) {
@@ -203,13 +202,15 @@ final class Artifacts implements TabExecutor, Listener {
             return true;
         }
         if (sender instanceof Player player) UrnRewards.give(player, factory.get());
-        else sender.sendMessage("Only players can receive an artifact.");
+        else sender.sendMessage("Only players can receive an item.");
         return true;
     }
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
-        return args.length == 1 ? IDS.stream()
+        var ids = new ArrayList<>(IDS);
+        if (command.getName().equals("soulgive")) ids.add("drill");
+        return args.length == 1 ? ids.stream()
                 .filter(id -> id.startsWith(args[0].toLowerCase(Locale.ROOT))).toList() : List.of();
     }
 
@@ -232,6 +233,18 @@ final class Artifacts implements TabExecutor, Listener {
     private boolean upgrade(ItemStack item) {
         if (item == null || item.isEmpty()) return false;
         boolean marked = item.getPersistentDataContainer().has(KEY, PersistentDataType.BOOLEAN);
+        if (marked && Drill.depth(item) >= 0) {
+            item.editMeta(meta -> {
+                meta.getPersistentDataContainer().remove(KEY);
+                var lines = meta.lore();
+                if (lines != null) {
+                    var kept = lines.stream().filter(line -> !(line instanceof TextComponent text
+                            && text.content().equals("ARTIFACT"))).toList();
+                    meta.lore(kept.isEmpty() ? null : kept);
+                }
+            });
+            return true;
+        }
         if (!marked && !(item.getType() == Material.LIGHT_GRAY_DYE && Blessings.certificate(item))) return false;
         var meta = item.getItemMeta();
         var template = templates.get(meta.itemName());

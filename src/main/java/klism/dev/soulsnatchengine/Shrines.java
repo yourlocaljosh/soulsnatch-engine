@@ -78,6 +78,7 @@ final class Shrines implements Listener {
             if (section != null) {
                 for (String id : section.getKeys(false)) reserved.put(id, section.getInt(id));
             }
+            reserved.remove("drill"); // Legacy reservations predate craftable Drills.
             Active event = new Active(Objects.requireNonNull(data.getLocation("at")), recipe, reserved);
             event.contributors.clear();
             event.contributors.addAll(data.getStringList("contributors"));

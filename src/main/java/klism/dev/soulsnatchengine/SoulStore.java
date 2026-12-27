@@ -49,7 +49,7 @@ final class SoulStore implements AutoCloseable {
 
     Stock stock(String id) {
         return stocks.computeIfAbsent(id, key -> new Stock(switch (key) {
-            case "drill", "certificate_of_blessing" -> 999;
+            case "certificate_of_blessing" -> 999;
             default -> 1;
         }, 0));
     }

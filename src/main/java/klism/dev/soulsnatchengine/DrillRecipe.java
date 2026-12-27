@@ -18,6 +18,8 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryCloseEvent;
 import org.bukkit.event.inventory.InventoryType;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.Inventory;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.RecipeChoice;
 import org.bukkit.inventory.ShapedRecipe;
 import org.bukkit.persistence.PersistentDataType;
@@ -50,13 +52,11 @@ final class DrillRecipe implements Listener, CommandExecutor {
         String[] shape = new String[3];
         var recipe = new ShapedRecipe(key, Drill.create());
         char[] symbols = "abcdefghi".toCharArray();
-        StringBuilder keyChars = new StringBuilder();
         for (int slot = 0; slot < 9; slot++) {
             if (ingredients.get(slot) == null) {
                 shape[slot / 3] = (shape[slot / 3] == null ? "" : shape[slot / 3]) + " ";
             } else {
                 shape[slot / 3] = (shape[slot / 3] == null ? "" : shape[slot / 3]) + symbols[slot];
-                keyChars.append(symbols[slot]);
             }
         }
         recipe.shape(shape);
@@ -68,6 +68,16 @@ final class DrillRecipe implements Listener, CommandExecutor {
         Bukkit.addRecipe(recipe);
     }
 
+    private static final class Editor implements InventoryHolder {
+        private final Inventory inventory = Bukkit.createInventory(this, InventoryType.DISPENSER,
+                net.kyori.adventure.text.Component.text("Drill Recipe"));
+
+        @Override
+        public Inventory getInventory() {
+            return inventory;
+        }
+    }
+
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (!(sender instanceof Player player)) {
@@ -75,7 +85,7 @@ final class DrillRecipe implements Listener, CommandExecutor {
             return true;
         }
         if (!player.hasPermission("soulsnatch.drillrecipe")) return true;
-        var inventory = Bukkit.createInventory(null, InventoryType.CHEST, "Drill Recipe");
+        var inventory = new Editor().getInventory();
         for (int slot = 0; slot < 9; slot++) {
             ItemStack item = ingredients.get(slot);
             if (item != null) inventory.setItem(slot, item.clone());
@@ -87,16 +97,14 @@ final class DrillRecipe implements Listener, CommandExecutor {
     @EventHandler(priority = EventPriority.MONITOR)
     public void close(InventoryCloseEvent event) {
         if (!(event.getPlayer() instanceof Player player)
-                || !event.getView().title().equals(net.kyori.adventure.text.Component.text("Drill Recipe"))
+                || !(event.getInventory().getHolder() instanceof Editor)
                 || !player.hasPermission("soulsnatch.drillrecipe")) return;
         var top = event.getView().getTopInventory();
         if (top.getSize() != 9) return;
-        ingredients.clear();
         var data = new YamlConfiguration();
         for (int slot = 0; slot < 9; slot++) {
             ItemStack item = top.getItem(slot);
             if (item == null || item.getType().isAir()) {
-                ingredients.add(null);
                 continue;
             }
             ItemStack one = item.asOne();
@@ -105,13 +113,14 @@ final class DrillRecipe implements Listener, CommandExecutor {
                 player.sendMessage("Urn items cannot be recipe ingredients.");
                 return;
             }
-            ingredients.add(one);
             data.set("slots." + slot, one);
         }
         try {
             data.save(file);
+            ingredients.clear();
+            load();
             register();
-            player.sendMessage("Drill recipe saved.");
+            player.sendMessage(data.contains("slots") ? "Drill recipe saved." : "Drill recipe disabled.");
         } catch (IOException error) {
             plugin.getLogger().severe("Could not save Drill recipe: " + error);
             player.sendMessage("Could not save Drill recipe.");

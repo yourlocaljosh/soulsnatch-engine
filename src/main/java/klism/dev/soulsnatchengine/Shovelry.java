@@ -4,11 +4,13 @@ import java.time.Duration;
 import java.util.List;
 import org.bukkit.*;
 import org.bukkit.block.Block;
+import org.bukkit.block.Campfire;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
+import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
 
@@ -73,6 +75,9 @@ final class Shovelry implements Listener {
         Material type = block.getType();
         if (type.isAir() || type == Material.REINFORCED_DEEPSLATE || type == Material.END_STONE
                 || type == Material.BEDROCK || type == Material.OBSIDIAN || type == Material.CRYING_OBSIDIAN
+                || type == Material.BARRIER || type == Material.COMMAND_BLOCK
+                || type == Material.CHAIN_COMMAND_BLOCK || type == Material.REPEATING_COMMAND_BLOCK
+                || type == Material.ENDER_CHEST || storesItems(block)
                 || locks.locked(block) || ArtifactBlocks.protectedAt(player, block)) return;
         var data = block.getBlockData();
         BlockBreakEvent event = new BlockBreakEvent(block, player);
@@ -81,5 +86,18 @@ final class Shovelry implements Listener {
         block.setType(Material.AIR);
         block.getWorld().spawnParticle(Particle.SOUL_FIRE_FLAME,
                 block.getLocation().add(.5, .5, .5), 6, .25, .25, .25, .025);
+    }
+
+    private static boolean storesItems(Block block) {
+        var state = block.getState(false);
+        if (state instanceof InventoryHolder) return true;
+        // Campfires store cooking items outside Bukkit's inventory API.
+        if (state instanceof Campfire fire) {
+            for (int slot = 0; slot < fire.getSize(); slot++) {
+                ItemStack item = fire.getItem(slot);
+                if (item != null && !item.isEmpty()) return true;
+            }
+        }
+        return false;
     }
 }

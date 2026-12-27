@@ -337,7 +337,7 @@ final class Souls implements Listener, CommandExecutor {
             Component replaced = result.replaceText(b -> b.matchLiteral(winner.name).once().replacement(credit));
             result = replaced.equals(result) ? result.append(text(" while fighting ")).append(credit) : replaced;
         }
-        if (repeat) return Component.empty().append(text("REPEAT ", GRAY)).append(result);
+        if (repeat) return Component.empty().append(text("REPEAT", GRAY, TextDecoration.BOLD)).appendSpace().append(result);
         return bonus == 0 ? result : Component.empty().append(SNATCH).appendSpace().append(result);
     }
 
