@@ -33,7 +33,7 @@ final class ShrineMessages {
     }
 
     static Component warning(int seconds) {
-        return text("The ", WHITE).append(TITLE).append(text(" will drop its reward in "))
+        return text("The ", WHITE).append(TITLE).append(text(" reward chest will appear in "))
                 .append(text(seconds + "s", GOLD)).append(text("!"));
     }
 
@@ -41,8 +41,8 @@ final class ShrineMessages {
         return Component.empty().append(TITLE).append(text(String.format(Locale.ROOT, " %.2fs", ticks / 20.0), GOLD));
     }
 
-    static Component dropped(ItemStack item, Location at) {
-        return Component.empty().color(WHITE).append(item.effectiveName()).append(text(" dropped at the "))
-                .append(TITLE).append(text(" at ")).append(coordinates(at));
+    static Component available(ItemStack item, Location at) {
+        return Component.empty().color(WHITE).append(item.effectiveName()).append(text(" is in the "))
+                .append(TITLE).append(text(" chest at ")).append(coordinates(at));
     }
 }

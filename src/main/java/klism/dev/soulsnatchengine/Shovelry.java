@@ -20,7 +20,7 @@ import static org.bukkit.enchantments.Enchantment.*;
 
 final class Shovelry implements Listener {
     private static final NamespacedKey KEY = new NamespacedKey("soulsnatch-engine", "for_shovelry");
-    static final AbilityCooldown COOLDOWN = new AbilityCooldown(KEY, "Souris Shovel", Duration.ofMinutes(3));
+    static final AbilityCooldown COOLDOWN = new AbilityCooldown(KEY, "Souris Shovel", Duration.ofSeconds(50));
     private final BarrelLocks locks;
 
     Shovelry(BarrelLocks locks) {
@@ -32,7 +32,7 @@ final class Shovelry implements Listener {
         shovel.editMeta(meta -> {
             meta.itemName(text("Souris Shovel", BLUE, BOLD));
             meta.lore(List.of(
-                    text("Shovel with identical stats as a sword! Activate to clear obstacles around you. 3 minute cooldown", GRAY).decoration(ITALIC, false)));
+                    text("Shovel with identical stats as a sword! Activate to clear obstacles around you. 50 second cooldown", GRAY).decoration(ITALIC, false)));
             meta.getPersistentDataContainer().set(KEY, PersistentDataType.BOOLEAN, true);
         });
         shovel.addUnsafeEnchantment(SHARPNESS, 5);

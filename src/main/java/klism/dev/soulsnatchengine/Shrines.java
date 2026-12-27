@@ -202,10 +202,10 @@ final class Shrines implements Listener {
                 Bukkit.broadcast(EXPIRED);
                 return;
             }
+            ShrineChest.place(event.at.getBlock(), event.recipe.rewards());
             Set<ItemStack> announced = new HashSet<>();
             for (ItemStack reward : event.recipe.rewards()) {
-                event.effects.drop(reward);
-                if (announced.add(reward.asOne())) Bukkit.broadcast(dropped(reward, event.at));
+                if (announced.add(reward.asOne())) Bukkit.broadcast(available(reward, event.at));
             }
             return;
         }
@@ -235,7 +235,8 @@ final class Shrines implements Listener {
         }
     }
 
-    private boolean protectedTable(Block block) {
+    private boolean protectedShrine(Block block) {
+        if (ShrineChest.isReward(block)) return true;
         if (block.getType() != Material.CRAFTING_TABLE) return false;
         Location at = block.getLocation();
         return sites.containsValue(at) || active != null && active.at.equals(at);
@@ -243,45 +244,45 @@ final class Shrines implements Listener {
 
     @EventHandler
     public void damage(BlockDamageEvent event) {
-        if (!protectedTable(event.getBlock())) return;
+        if (!protectedShrine(event.getBlock())) return;
         event.setCancelled(true);
         event.getPlayer().sendMessage(text("This is a shrine", DARK_RED));
     }
 
     @EventHandler
     public void mine(BlockBreakEvent event) {
-        if (!protectedTable(event.getBlock())) return;
+        if (!protectedShrine(event.getBlock())) return;
         event.setCancelled(true);
         event.getPlayer().sendMessage(text("This is a shrine", DARK_RED));
     }
 
     @EventHandler(ignoreCancelled = true)
     public void explode(EntityExplodeEvent event) {
-        event.blockList().removeIf(this::protectedTable);
+        event.blockList().removeIf(this::protectedShrine);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void explode(BlockExplodeEvent event) {
-        event.blockList().removeIf(this::protectedTable);
+        event.blockList().removeIf(this::protectedShrine);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void burn(BlockBurnEvent event) {
-        if (protectedTable(event.getBlock())) event.setCancelled(true);
+        if (protectedShrine(event.getBlock())) event.setCancelled(true);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void change(EntityChangeBlockEvent event) {
-        if (protectedTable(event.getBlock())) event.setCancelled(true);
+        if (protectedShrine(event.getBlock())) event.setCancelled(true);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void extend(BlockPistonExtendEvent event) {
-        if (event.getBlocks().stream().anyMatch(this::protectedTable)) event.setCancelled(true);
+        if (event.getBlocks().stream().anyMatch(this::protectedShrine)) event.setCancelled(true);
     }
 
     @EventHandler(ignoreCancelled = true)
     public void retract(BlockPistonRetractEvent event) {
-        if (event.getBlocks().stream().anyMatch(this::protectedTable)) event.setCancelled(true);
+        if (event.getBlocks().stream().anyMatch(this::protectedShrine)) event.setCancelled(true);
     }
 }

@@ -10,15 +10,20 @@ import java.util.UUID;
 import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Chunk;
+import org.bukkit.Location;
 import org.bukkit.attribute.Attribute;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
+import org.bukkit.entity.WindCharge;
 import org.bukkit.entity.Zombie;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
+import org.bukkit.event.entity.EntityCombustEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityDeathEvent;
+import org.bukkit.event.entity.EntityKnockbackByEntityEvent;
+import org.bukkit.event.entity.EntityKnockbackEvent;
 import org.bukkit.event.entity.EntityTransformEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.inventory.ItemStack;
@@ -26,6 +31,7 @@ import org.bukkit.inventory.ItemStack;
 final class LogoutBodies implements Listener {
     private final SoulsnatchEngine plugin;
     private final Souls souls;
+    private final StaffOfHeaven staff;
     private Player replaying;
     private final File file;
     private final YamlConfiguration results;
@@ -43,6 +49,7 @@ final class LogoutBodies implements Listener {
         final List<ItemStack> drops;
         Chunk chunk;
         int ticks;
+        int fallImmunity;
         final int duration;
         UUID attacker;
 
@@ -56,7 +63,8 @@ final class LogoutBodies implements Listener {
         }
     }
 
-    LogoutBodies(SoulsnatchEngine plugin, Souls souls) {
+    LogoutBodies(SoulsnatchEngine plugin, Souls souls, StaffOfHeaven staff) {
+        this.staff = staff;
         this.souls = souls;
         this.plugin = plugin;
         file = new File(plugin.getDataFolder(), "logout-health.yml");
@@ -69,9 +77,12 @@ final class LogoutBodies implements Listener {
     }
 
     void spawn(Player player, UUID last, int remaining, int duration) {
-        Zombie zombie = player.getWorld().spawn(player.getLocation(), Zombie.class, mob -> {
+        // Skip natural spawn bonuses. NoAI freezes travel too, so disable only goal processing.
+        Zombie zombie = player.getWorld().spawn(player.getLocation(), Zombie.class, false, mob -> {
             mob.setAdult();
-            mob.setAI(false);
+            mob.setAware(false);
+            mob.setGravity(true);
+            mob.setDespawnInPeacefulOverride(net.kyori.adventure.util.TriState.FALSE);
             mob.setCanPickupItems(false);
             mob.setShouldBurnInDay(false);
             mob.setRemoveWhenFarAway(false);
@@ -80,19 +91,28 @@ final class LogoutBodies implements Listener {
             mob.setCustomNameVisible(true);
             mob.getEquipment().clear();
             mob.getEquipment().setArmorContents(player.getInventory().getArmorContents());
-            mob.getAttribute(Attribute.ARMOR).setBaseValue(0);
+            // Equipment and effects add their modifiers on top of the player's base values.
+            for (Attribute attribute : List.of(Attribute.ARMOR, Attribute.ARMOR_TOUGHNESS,
+                    Attribute.KNOCKBACK_RESISTANCE, Attribute.EXPLOSION_KNOCKBACK_RESISTANCE,
+                    Attribute.SAFE_FALL_DISTANCE, Attribute.FALL_DAMAGE_MULTIPLIER, Attribute.GRAVITY)) {
+                mob.getAttribute(attribute).setBaseValue(player.getAttribute(attribute).getBaseValue());
+            }
             mob.addPotionEffects(player.getActivePotionEffects());
             var max = mob.getAttribute(Attribute.MAX_HEALTH);
             max.setBaseValue(player.getAttribute(Attribute.MAX_HEALTH).getBaseValue());
             if (max.getValue() < player.getHealth()) max.setBaseValue(player.getHealth());
             mob.setHealth(player.getHealth());
             mob.setAbsorptionAmount(player.getAbsorptionAmount());
+            mob.setVelocity(player.getVelocity());
+            mob.setFallDistance(player.getFallDistance());
+            FallImpulse.copy(player, mob);
         });
         if (!zombie.isValid()) {
             plugin.getLogger().warning("Could not spawn logout zombie for " + player.getName());
             return;
         }
         Body body = new Body(player, zombie, remaining, duration);
+        body.fallImmunity = staff.takeFallImmunity(player);
         body.attacker = last;
         active.put(body.owner, body);
         byZombie.put(zombie, body);
@@ -112,6 +132,30 @@ final class LogoutBodies implements Listener {
             tickets.remove(chunk);
             chunk.removePluginChunkTicket(plugin);
         }
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void daylight(EntityCombustEvent event) {
+        // Paper 26.4 also ignites undead by entity tag despite setShouldBurnInDay(false).
+        // Block and entity ignitions have their own subclasses.
+        if (event.getClass() == EntityCombustEvent.class && event.getDuration() == 8
+                && byZombie.containsKey(event.getEntity())) event.setCancelled(true);
+    }
+
+    // The Bukkit event retains the direct projectile. Paper's replacement reports its shooter.
+    @SuppressWarnings("removal")
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void explosion(EntityKnockbackByEntityEvent event) {
+        if (event.getCause() != EntityKnockbackEvent.KnockbackCause.EXPLOSION) return;
+        Body body = byZombie.get(event.getEntity());
+        if (body != null && event.getSourceEntity() instanceof WindCharge) FallImpulse.launch(body.zombie);
+    }
+
+    @EventHandler(ignoreCancelled = true)
+    public void fall(EntityDamageEvent event) {
+        if (event.getCause() != EntityDamageEvent.DamageCause.FALL) return;
+        Body body = byZombie.get(event.getEntity());
+        if (body != null && body.fallImmunity > 0) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -153,6 +197,7 @@ final class LogoutBodies implements Listener {
     void tick() {
         if (active.isEmpty()) return;
         for (Body body : List.copyOf(active.values())) {
+            if (body.fallImmunity > 0) body.fallImmunity--;
             if (--body.ticks == 0 || !body.zombie.isValid()) {
                 finish(body, body.zombie.getHealth());
             } else {
@@ -165,6 +210,13 @@ final class LogoutBodies implements Listener {
         active.remove(body.owner);
         byZombie.remove(body.zombie);
         results.set(body.owner.toString(), health);
+        if (health > 0 && body.zombie.isValid()) {
+            String path = "movement." + body.owner;
+            results.set(path + ".at", body.zombie.getLocation());
+            results.set(path + ".distance", body.zombie.getFallDistance());
+            results.set(path + ".velocity", body.zombie.getVelocity());
+            FallImpulse.save(body.zombie, results, path);
+        }
         save();
         if (health > 0) body.zombie.remove();
         release(body.chunk);
@@ -178,6 +230,14 @@ final class LogoutBodies implements Listener {
         String key = player.getUniqueId().toString();
         if (!results.contains(key)) return;
         double health = results.getDouble(key);
+        String path = "movement." + key;
+        Location at = results.getLocation(path + ".at");
+        if (health > 0 && at != null && player.teleport(at)) {
+            player.setFallDistance((float) results.getDouble(path + ".distance"));
+            player.setVelocity(results.getVector(path + ".velocity"));
+            FallImpulse.restore(player, results, path);
+        }
+        results.set(path, null);
         // Leave only protected gear for the replayed death to consume and retain.
         if (health == 0) {
             var inventory = player.getInventory();

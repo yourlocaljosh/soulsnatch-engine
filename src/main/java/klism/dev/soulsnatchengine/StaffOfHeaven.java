@@ -14,7 +14,6 @@ import org.bukkit.event.block.*;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
 import org.bukkit.event.world.ChunkUnloadEvent;
 import org.bukkit.inventory.ItemStack;
@@ -80,7 +79,7 @@ final class StaffOfHeaven implements Listener {
 
     void tick() {
         now++;
-        activatedAt.values().removeIf(start -> now - start >= FALL_IMMUNITY);
+        activatedAt.entrySet().removeIf(entry -> !entry.getKey().isOnline() || now - entry.getValue() >= FALL_IMMUNITY);
         for (var entry : activatedAt.entrySet()) {
             if (now - entry.getValue() >= DURATION) continue;
             Player player = entry.getKey();
@@ -123,9 +122,9 @@ final class StaffOfHeaven implements Listener {
                 && event.getEntity() instanceof Player player && activatedAt.containsKey(player)) event.setCancelled(true);
     }
 
-    @EventHandler
-    public void quit(PlayerQuitEvent event) {
-        activatedAt.remove(event.getPlayer());
+    int takeFallImmunity(Player player) {
+        Long start = activatedAt.remove(player);
+        return start == null ? 0 : (int) (FALL_IMMUNITY - (now - start));
     }
 
     @EventHandler(ignoreCancelled = true)

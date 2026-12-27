@@ -9,7 +9,6 @@ import org.bukkit.entity.Display;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.TextDisplay;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.util.Vector;
 
 import static net.kyori.adventure.text.Component.text;
 import static net.kyori.adventure.text.format.NamedTextColor.*;
@@ -64,9 +63,5 @@ final class ShrineEffects {
     void remove() {
         if (display != null) display.remove();
         display = null;
-    }
-
-    void drop(ItemStack reward) {
-        center.getWorld().dropItem(center.clone().add(0, 0.6, 0), reward.clone(), item -> item.setVelocity(new Vector()));
     }
 }

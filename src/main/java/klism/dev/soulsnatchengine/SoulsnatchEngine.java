@@ -13,6 +13,9 @@ public final class SoulsnatchEngine extends JavaPlugin {
             throw new IllegalStateException("Cannot open soul database", error);
         }
         potions.register(this);
+        RestrictedItems restrictions = new RestrictedItems();
+        getServer().getPluginManager().registerEvents(restrictions, this);
+        getServer().getOnlinePlayers().forEach(restrictions::checkInventory);
         ToulAbility bells = new ToulAbility(this);
         getServer().getPluginManager().registerEvents(bells, this);
         getServer().getScheduler().runTaskTimer(this, bells::restoreMissingBells, 20, 20);
@@ -27,10 +30,12 @@ public final class SoulsnatchEngine extends JavaPlugin {
         Souls souls = new Souls(store, kits);
         ring = new RenionRing(this, souls);
         getServer().getPluginManager().registerEvents(ring, this);
-        bodies = new LogoutBodies(this, souls);
+        staff = new StaffOfHeaven();
+        bodies = new LogoutBodies(this, souls, staff);
         Blessings blessings = new Blessings(bodies);
         Artifacts artifacts = new Artifacts(store);
         shrines = new Shrines(store, artifacts);
+        getServer().getPluginManager().registerEvents(new ShrineChest(this), this);
         getCommand("shrine").setExecutor(new ShrineSetup(getDataFolder(), shrines));
         getServer().getPluginManager().registerEvents(shrines, this);
         getCommand("stock").setExecutor(artifacts);
@@ -38,7 +43,6 @@ public final class SoulsnatchEngine extends JavaPlugin {
         getServer().getPluginManager().registerEvents(artifacts, this);
         getServer().getPluginManager().registerEvents(new ArrowDeflectCharm(), this);
         getServer().getPluginManager().registerEvents(new Shovelry(locks), this);
-        staff = new StaffOfHeaven();
         getServer().getPluginManager().registerEvents(staff, this);
         Jane jane = new Jane(this);
         getServer().getPluginManager().registerEvents(jane, this);

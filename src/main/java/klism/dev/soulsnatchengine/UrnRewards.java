@@ -29,9 +29,9 @@ final class UrnRewards {
     }
 
     private static final List<Gear> GEAR = List.of(
-            new Gear(Material.DIAMOND_HELMET, "Diamond Helmet", Map.of(AQUA_AFFINITY, 1, RESPIRATION, 3, PROTECTION, 4)),
-            new Gear(Material.DIAMOND_CHESTPLATE, "Diamond Chestplate", Map.of(PROTECTION, 4)),
-            new Gear(Material.DIAMOND_LEGGINGS, "Diamond Leggings", Map.of(PROTECTION, 4, SWIFT_SNEAK, 3)),
+            new Gear(Material.DIAMOND_HELMET, "Diamond Helmet", Map.of(AQUA_AFFINITY, 1, RESPIRATION, 3, PROTECTION, 3)),
+            new Gear(Material.DIAMOND_CHESTPLATE, "Diamond Chestplate", Map.of(PROTECTION, 3)),
+            new Gear(Material.DIAMOND_LEGGINGS, "Diamond Leggings", Map.of(PROTECTION, 3, SWIFT_SNEAK, 3)),
             new Gear(Material.DIAMOND_BOOTS, "Diamond Boots", Map.of(PROTECTION, 3, DEPTH_STRIDER, 3,
                     FEATHER_FALLING, 4, SOUL_SPEED, 3)),
             new Gear(Material.DIAMOND_SWORD, "Diamond Sword", Map.of(SHARPNESS, 5, LOOTING, 3, SWEEPING_EDGE, 3)),
@@ -56,6 +56,7 @@ final class UrnRewards {
         for (Gear gear : GEAR) {
             if (gear.material() != type) continue;
             ItemStack result = input.clone();
+            RestrictedItems.capProtection(result);
             gear.create().getEnchantments().forEach((enchant, level) -> {
                 if (result.getEnchantmentLevel(enchant) >= level) return;
                 boolean conflict = result.getEnchantments().keySet().stream()

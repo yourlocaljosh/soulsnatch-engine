@@ -15,7 +15,7 @@ import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
 final class CombatTags implements Listener {
-    private static final int SECONDS = 30;
+    private static final int SECONDS = 60;
     private final Map<UUID, Integer> remaining = new HashMap<>();
     private final Map<UUID, UUID> attackers = new HashMap<>();
     private final Map<UUID, Integer> exiting = new HashMap<>();

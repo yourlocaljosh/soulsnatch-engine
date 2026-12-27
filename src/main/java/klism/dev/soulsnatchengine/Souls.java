@@ -18,6 +18,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
@@ -28,6 +29,7 @@ import static net.kyori.adventure.text.format.NamedTextColor.*;
 
 final class Souls implements Listener, CommandExecutor {
     private static final int LEADERBOARD_SIZE = 10;
+    private static final int TAG_DISTANCE = 64;
     private static final Component LEADERBOARD_TITLE = text("SOULS LEADERBOARD", YELLOW, TextDecoration.BOLD);
     static final Component SNATCH = text("SOULSNATCH!", DARK_PURPLE, TextDecoration.BOLD);
     private final SoulStore store;
@@ -35,6 +37,7 @@ final class Souls implements Listener, CommandExecutor {
     private final Scoreboard board = Bukkit.getScoreboardManager().getNewScoreboard();
     private final Objective sidebar = board.registerNewObjective("touls", Criteria.DUMMY, LEADERBOARD_TITLE);
     private final Objective below = board.registerNewObjective("souls", Criteria.DUMMY, Component.empty());
+    private final Map<UUID, HealthDisplay> displayedHealth = new HashMap<>();
     private List<Account> ranks = List.of();
     private CombatTags tags;
 
@@ -66,6 +69,7 @@ final class Souls implements Listener, CommandExecutor {
         }
         store.save(List.of(a), null);
         player.setScoreboard(board);
+        player.getAttribute(Attribute.BELOW_NAME_DISTANCE).setBaseValue(TAG_DISTANCE);
         refresh();
         kits.bells.sync(player);
         reward(a);
@@ -81,6 +85,7 @@ final class Souls implements Listener, CommandExecutor {
         Bukkit.getScheduler().runTask(SoulsnatchEngine.getPlugin(SoulsnatchEngine.class),
                 () -> {
                     if (!player.isOnline()) return;
+                    player.getAttribute(Attribute.BELOW_NAME_DISTANCE).setBaseValue(TAG_DISTANCE);
                     kits.bells.sync(player);
                     reward(store.players.get(player.getUniqueId()));
                 });
@@ -120,11 +125,30 @@ final class Souls implements Listener, CommandExecutor {
         }
     }
 
+    @EventHandler
+    public void quit(PlayerQuitEvent event) {
+        displayedHealth.remove(event.getPlayer().getUniqueId());
+    }
+
+    private record HealthDisplay(int total, boolean absorbing) {
+        static HealthDisplay of(Player player) {
+            double absorption = player.getAbsorptionAmount();
+            return new HealthDisplay((int) Math.ceil(player.getHealth() + absorption), absorption > 0);
+        }
+    }
+
     private void updateBelowName(Player player) {
+        updateBelowName(player, HealthDisplay.of(player));
+    }
+
+    private void updateBelowName(Player player, HealthDisplay health) {
         // The native below-name line shares the viewer-specific nametag visibility check.
         Score score = below.getScore(player.getName());
         int count = balance(player.getUniqueId());
-        Component label = text(count, DARK_AQUA);
+        displayedHealth.put(player.getUniqueId(), health);
+        Component label = text(health.total(), health.absorbing() ? YELLOW : RED)
+                .append(text(" | ", GRAY))
+                .append(text(count, DARK_AQUA));
         if (invincibleTicks(player.getUniqueId()) > 0) {
             label = label.append(text(" (INVINCIBLE)", GRAY));
         }
@@ -174,7 +198,10 @@ final class Souls implements Listener, CommandExecutor {
         boolean invincibilityEnded = a.invincibleTicks > 0 && --a.invincibleTicks == 0;
         boolean protectionEnded = a.pacifiedTicks > 0 && --a.pacifiedTicks == 0;
         if (protectionEnded) RespawnProtection.clearRetaliation(player);
-        if (invincibilityEnded) updateBelowName(player);
+        HealthDisplay health = HealthDisplay.of(player);
+        if (invincibilityEnded || !health.equals(displayedHealth.get(id))) {
+            updateBelowName(player, health);
+        }
         boolean restored = a.regenTicks > 0 && --a.regenTicks == 0;
         if (restored) a.souls = 10;
         if (restored || protectionEnded || invincibilityEnded) store.save(List.of(a), null);
