@@ -22,6 +22,7 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.Action;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
+import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.inventory.InventoryMoveItemEvent;
 import org.bukkit.event.inventory.InventoryOpenEvent;
@@ -151,6 +152,12 @@ final class BarrelLocks implements Listener, CommandExecutor {
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void explode(BlockExplodeEvent event) {
         event.blockList().removeIf(this::locked);
+    }
+
+    // Withers break the blocks around them directly, without an explosion.
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void change(EntityChangeBlockEvent event) {
+        if (locked(event.getBlock())) event.setCancelled(true);
     }
 
     @Override
