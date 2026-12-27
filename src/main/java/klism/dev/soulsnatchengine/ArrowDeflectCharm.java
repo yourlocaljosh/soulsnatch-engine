@@ -34,7 +34,7 @@ final class ArrowDeflectCharm implements Listener {
             meta.lore(List.of(Component.text("80% chance to negate an arrow using 1 durability.", GRAY).decoration(ITALIC, false)));
             meta.getPersistentDataContainer().set(KEY, PersistentDataType.BOOLEAN, true);
         });
-        return Artifacts.mark(item);
+        return Artifacts.markConsumable(item);
     }
 
     private static boolean isCharm(ItemStack item) {

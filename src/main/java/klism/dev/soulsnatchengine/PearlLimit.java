@@ -12,6 +12,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
+import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 
@@ -57,6 +58,12 @@ final class PearlLimit implements Listener {
     void enterCombat(UUID id) {
         Usage usage = players.get(id);
         if (usage != null) usage.recovery = RECOVERY;
+    }
+
+    @EventHandler
+    public void death(PlayerDeathEvent event) {
+        players.remove(event.getEntity().getUniqueId());
+        event.getEntity().setCooldown(Material.ENDER_PEARL, 0);
     }
 
     void tick() {

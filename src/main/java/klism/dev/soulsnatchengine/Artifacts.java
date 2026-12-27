@@ -81,7 +81,16 @@ final class Artifacts implements TabExecutor, Listener {
     }
 
     static ItemStack mark(ItemStack item) {
+        return mark(item, true);
+    }
+
+    static ItemStack markConsumable(ItemStack item) {
+        return mark(item, false);
+    }
+
+    private static ItemStack mark(ItemStack item, boolean unbreakable) {
         item.editMeta(meta -> {
+            meta.setUnbreakable(unbreakable);
             meta.getPersistentDataContainer().set(KEY, PersistentDataType.BOOLEAN, true);
             var lore = meta.hasLore() ? new ArrayList<>(meta.lore()) : new ArrayList<Component>();
             lore.add(LABEL);
@@ -239,10 +248,13 @@ final class Artifacts implements TabExecutor, Listener {
                 }
             }
         }
-        Component name = template.getItemMeta().itemName();
+        var templateMeta = template.getItemMeta();
+        Component name = templateMeta.itemName();
+        boolean needsUnbreakable = templateMeta.isUnbreakable() && !meta.isUnbreakable();
         if (isActive(template) && !isActive(item)) {
             meta.getPersistentDataContainer().set(ACTIVE, PersistentDataType.BOOLEAN, true);
-        } else if (marked && updated.equals(lore) && name.equals(meta.itemName())) return false;
+        } else if (!needsUnbreakable && marked && updated.equals(lore) && name.equals(meta.itemName())) return false;
+        if (needsUnbreakable) meta.setUnbreakable(true);
         meta.itemName(name);
         meta.lore(updated);
         meta.getPersistentDataContainer().set(KEY, PersistentDataType.BOOLEAN, true);

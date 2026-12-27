@@ -5,6 +5,10 @@ main: klism.dev.soulsnatchengine.SoulsnatchEngine
 api-version: '26.4'
 load: POSTWORLD
 commands:
+  drillrecipe:
+    description: Edit the Drill crafting recipe
+    usage: /drillrecipe
+    permission: soulsnatch.drillrecipe
   shrine:
     description: Configure and start shrine events
     usage: /shrine setup <id> | /shrine recipe <create|reward> <name> | /shrine start [id] [recipename]
@@ -25,7 +29,7 @@ commands:
     usage: /soulgive <certificate_of_blessing|attaxolotl_shield|drill|arrow_deflect_charm|renion_ring|selettolens_combo_sword|jane|vincents_sword|souris_shovel|junipers_axe|staff_of_heaven>
     permission: soulsnatch.soulgive
   urn:
-    description: Check the next urn or manage urn spawns
+    description: Locate active urns, check the next spawn or manage urns
     usage: /urn | /urn setup <0-3> | /urn spawn [soul|gear] [value] | /urn spawn artifact | /urn end <x> <y> <z> | /urn reset
   removepacified:
     description: Clear pacification for yourself or a player
@@ -59,6 +63,8 @@ commands:
   bookofdeath:
     description: Browse the history of player kills
 permissions:
+  soulsnatch.drillrecipe:
+    default: op
   soulsnatch.shrine:
     default: op
   soulsnatch.lockbypassmode:

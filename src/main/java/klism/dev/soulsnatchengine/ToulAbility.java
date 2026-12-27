@@ -129,7 +129,9 @@ final class ToulAbility implements Listener {
                 // Bells are outside the regular artifact template refresh.
                 var lore = item.lore();
                 var updated = lore == null ? new ArrayList<Component>() : new ArrayList<>(lore);
-                if (updated.removeIf(line -> line instanceof TextComponent text && text.content().equals("ACTIVE"))) {
+                boolean changed = updated.removeIf(line -> line instanceof TextComponent text && text.content().equals("ACTIVE"));
+                if (changed || !item.getItemMeta().isUnbreakable()) {
+                    item.editMeta(meta -> meta.setUnbreakable(true));
                     item.lore(updated);
                     inventory.setItem(i, item);
                 }

@@ -55,7 +55,7 @@ final class Drill implements Listener {
             meta.addEnchant(Enchantment.UNBREAKING, 1, true);
             meta.getPersistentDataContainer().set(DEPTH, INTEGER, 0);
         });
-        return Artifacts.mark(item);
+        return Artifacts.markConsumable(item);
     }
 
     static int depth(ItemStack item) {

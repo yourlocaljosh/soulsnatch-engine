@@ -25,10 +25,13 @@ final class CombatTags implements Listener {
     private final LogoutBodies bodies;
     private final SoulUrns urns;
     private final Shrines shrines;
+    private final ComboSword comboSword;
     final PearlLimit pearls;
 
-    CombatTags(Souls souls, LogoutBodies bodies, RespawnProtection protection, SoulUrns urns, Shrines shrines) {
+    CombatTags(Souls souls, LogoutBodies bodies, RespawnProtection protection, SoulUrns urns, Shrines shrines,
+               ComboSword comboSword) {
         this.shrines = shrines;
+        this.comboSword = comboSword;
         this.urns = urns;
         this.protection = protection;
         this.souls = souls;
@@ -71,7 +74,9 @@ final class CombatTags implements Listener {
         UUID id = player.getUniqueId();
         int ticks = remaining.getOrDefault(id, 0);
         Component divider = Component.text(" | ", NamedTextColor.WHITE);
-        Component bar = Component.empty();
+        Component bar = comboSword.display(player);
+        if (bar != null) bar = bar.append(divider);
+        else bar = Component.empty();
         int regen = souls.regenSeconds(id);
         if (regen > 0) {
             bar = bar.append(Component.text("Regenerating " + clock(regen), NamedTextColor.DARK_AQUA))
@@ -97,6 +102,8 @@ final class CombatTags implements Listener {
         }
         Component distance = urns.deliveryDistance(player);
         if (distance != null) bar = bar.append(divider).append(distance);
+        Component expiry = urns.expiryTimer(player);
+        if (expiry != null) bar = bar.append(divider).append(expiry);
         Component timer = shrines.timer(player);
         if (timer != null) bar = bar.append(divider).append(timer);
         player.sendActionBar(bar);

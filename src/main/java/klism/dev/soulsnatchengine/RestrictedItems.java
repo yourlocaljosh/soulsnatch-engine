@@ -27,6 +27,7 @@ import org.bukkit.potion.PotionType;
 import static org.bukkit.enchantments.Enchantment.LUNGE;
 import static org.bukkit.enchantments.Enchantment.PROTECTION;
 import static org.bukkit.enchantments.Enchantment.RIPTIDE;
+import static org.bukkit.enchantments.Enchantment.PUNCH;
 
 final class RestrictedItems implements Listener {
     private static boolean exceedsProtectionLimit(ItemStack item) {
@@ -70,6 +71,7 @@ final class RestrictedItems implements Listener {
 
     private static boolean banned(ItemStack item) {
         if (item == null || item.isEmpty()) return false;
+        if (item.getType() == Material.BOW && item.getEnchantmentLevel(PUNCH) >= 2) return true;
         return switch (item.getType()) {
             case MACE, ENCHANTED_GOLDEN_APPLE, TOTEM_OF_UNDYING, END_CRYSTAL,
                     RESPAWN_ANCHOR, TNT_MINECART, TIPPED_ARROW -> true;
@@ -92,7 +94,8 @@ final class RestrictedItems implements Listener {
         if (banned(item) || item.containsEnchantment(LUNGE) || item.containsEnchantment(RIPTIDE)) return true;
         if (item.getType() != Material.ENCHANTED_BOOK) return false;
         var book = (EnchantmentStorageMeta) item.getItemMeta();
-        return book.hasStoredEnchant(LUNGE) || book.hasStoredEnchant(RIPTIDE);
+        return book.hasStoredEnchant(LUNGE) || book.hasStoredEnchant(RIPTIDE)
+                || book.getStoredEnchantLevel(PUNCH) >= 2;
     }
 
     private static boolean netheriteArmor(ItemStack item) {
@@ -157,6 +160,9 @@ final class RestrictedItems implements Listener {
             if (offer == null) continue;
             if (!event.getEnchanter().isOp()
                     && (LUNGE.equals(offer.getEnchantment()) || RIPTIDE.equals(offer.getEnchantment()))) offers[i] = null;
+            if (PUNCH.equals(offer.getEnchantment()) && offer.getEnchantmentLevel() >= 2) {
+                offer.setEnchantmentLevel(1);
+            }
             if (PROTECTION.equals(offer.getEnchantment()) && offer.getEnchantmentLevel() > 3) {
                 offer.setEnchantmentLevel(3);
             }
@@ -171,6 +177,7 @@ final class RestrictedItems implements Listener {
             enchants.remove(LUNGE);
             enchants.remove(RIPTIDE);
         }
+        if (enchants.getOrDefault(PUNCH, 0) >= 2) enchants.put(PUNCH, 1);
         if (enchants.isEmpty()) event.setCancelled(true);
     }
 
@@ -182,8 +189,13 @@ final class RestrictedItems implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void pickup(EntityPickupItemEvent event) {
-        if (event.getEntity() instanceof Player player && !player.isOp()
-                && restricted(event.getItem().getItemStack())) event.setCancelled(true);
+        if (!(event.getEntity() instanceof Player player)) return;
+        ItemStack item = event.getItem().getItemStack();
+        if (item.getType() == Material.BOW && item.getEnchantmentLevel(PUNCH) >= 2) {
+            item.removeEnchantment(PUNCH);
+            if (!player.isOp()) event.getItem().setItemStack(item);
+        }
+        if (!player.isOp() && restricted(item)) event.setCancelled(true);
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -229,6 +241,10 @@ final class RestrictedItems implements Listener {
         if (slot < 0 || slot >= inventory.getSize()) return;
         ItemStack item = inventory.getItem(slot);
         if (capProtection(item)) inventory.setItem(slot, item);
+        if (item != null && item.getType() == Material.BOW && item.getEnchantmentLevel(PUNCH) >= 2) {
+            item.removeEnchantment(PUNCH);
+            inventory.setItem(slot, item);
+        }
         if (player.isOp() || !restricted(item)) return;
         if (banned(item)) {
             inventory.setItem(slot, null);
@@ -237,6 +253,9 @@ final class RestrictedItems implements Listener {
         // Keep unrelated enchantments and durability on existing gear.
         item.removeEnchantment(LUNGE);
         item.removeEnchantment(RIPTIDE);
+            if (item.getType() == Material.BOW && item.getEnchantmentLevel(PUNCH) >= 2) {
+                item.removeEnchantment(PUNCH);
+            }
         if (item.getType() == Material.ENCHANTED_BOOK) {
             item.editMeta(EnchantmentStorageMeta.class, meta -> {
                 meta.removeStoredEnchant(LUNGE);

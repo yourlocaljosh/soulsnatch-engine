@@ -45,7 +45,7 @@ final class Blessings implements Listener {
             meta.lore(List.of(Component.text("Click on gear with this in your inventory. Only works once!", NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false),
                     Component.text("\"In nomine Patris...\"", NamedTextColor.DARK_GRAY, TextDecoration.ITALIC)));
         });
-        return Artifacts.mark(item);
+        return Artifacts.markConsumable(item);
     }
 
     static boolean certificate(ItemStack item) {

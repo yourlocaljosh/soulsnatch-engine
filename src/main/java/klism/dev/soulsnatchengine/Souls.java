@@ -253,7 +253,7 @@ final class Souls implements Listener, CommandExecutor {
         long now = System.currentTimeMillis();
         boolean repeat = store.blockedUntil(winner.id, victim.id) > now;
         SoulStore.Cooldown cooldown = repeat ? null :
-                new SoulStore.Cooldown(winner.id, victim.id, now + 3_600_000L);
+                new SoulStore.Cooldown(winner.id, victim.id, now + 1_800_000L);
         winner.kills++;
         int loss = Math.ceilDiv(victim.souls, 2);
         boolean snatch = !repeat && loss > 0 && topThree().contains(victim);
@@ -270,7 +270,7 @@ final class Souls implements Listener, CommandExecutor {
                     24, 0.3, 0.45, 0.3, 0.04);
         }
         if (cooldown != null) {
-            Component message = notice(cooldown, 60);
+            Component message = notice(cooldown, 30);
             for (Account account : List.of(winner, victim)) {
                 Player player = Bukkit.getPlayer(account.id);
                 if (player != null) player.sendMessage(message);

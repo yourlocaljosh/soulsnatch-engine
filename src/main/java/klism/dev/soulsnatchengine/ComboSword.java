@@ -2,6 +2,7 @@ package klism.dev.soulsnatchengine;
 
 import io.papermc.paper.event.player.PlayerArmSwingEvent;
 import io.papermc.paper.event.player.PrePlayerAttackEntityEvent;
+import net.kyori.adventure.text.Component;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -31,14 +32,22 @@ import static org.bukkit.event.entity.EntityDamageEvent.DamageModifier.*;
 final class ComboSword implements Listener {
     private static final NamespacedKey KEY = new NamespacedKey("soulsnatch-engine", "combo_sword");
     private final Map<UUID, Combo> combos = new HashMap<>();
+    private final Map<UUID, Player> players = new HashMap<>();
 
     private final XvbfBlade blade;
 
     private final JuniperAxe axe;
+    private final Map<UUID, Player> online = new HashMap<>();
 
     ComboSword(XvbfBlade blade, JuniperAxe axe) {
         this.axe = axe;
         this.blade = blade;
+    }
+
+    Component display(Player player) {
+        Combo combo = combos.get(player.getUniqueId());
+        if (combo == null || combo.hits <= 0 || !equipped(player)) return null;
+        return text(combo.hits + "x", combo.hits >= 3 ? GOLD : DARK_RED);
     }
 
     private static final class Combo {
@@ -67,10 +76,11 @@ final class ComboSword implements Listener {
                 && sword.getPersistentDataContainer().has(KEY, PersistentDataType.BOOLEAN);
     }
 
-    // The attack packet precedes the punch packet. Only a landed hit earns
-    // one matching swing, including when both packets arrive in different ticks.
+    // The attack packet precedes the swing, sometimes by a tick. A landed hit
+    // or shield block accounts for one swing. An unmatched swing is a miss.
     @EventHandler(priority = EventPriority.MONITOR)
     public void attempt(PrePlayerAttackEntityEvent event) {
+        players.put(event.getPlayer().getUniqueId(), event.getPlayer());
         UUID id = event.getPlayer().getUniqueId();
         Combo combo = combos.get(id);
         if (combo == null) return;
@@ -84,6 +94,7 @@ final class ComboSword implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void swing(PlayerArmSwingEvent event) {
+        players.put(event.getPlayer().getUniqueId(), event.getPlayer());
         if (event.getHand() != EquipmentSlot.HAND) return;
         UUID id = event.getPlayer().getUniqueId();
         Combo combo = combos.get(id);
@@ -116,11 +127,18 @@ final class ComboSword implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void hit(EntityDamageByEntityEvent event) {
+        if (event.getDamager() instanceof Player attacker) players.put(attacker.getUniqueId(), attacker);
         boolean landed = landed(event);
         if (landed && event.getEntity() instanceof Player victim) combos.remove(victim.getUniqueId());
         if (event.getCause() != ENTITY_ATTACK || !(event.getDamager() instanceof Player attacker)) return;
         UUID id = attacker.getUniqueId();
         if (!landed || !(event.getEntity() instanceof LivingEntity victim)) {
+            Combo current = combos.get(id);
+            if (current != null && !event.isCancelled() && event.getDamage(BLOCKING) < 0
+                    && current.target.equals(event.getEntity().getUniqueId()) && equipped(attacker)) {
+                current.awaitingSwing = true;
+                return;
+            }
             combos.remove(id);
             return;
         }
@@ -148,6 +166,8 @@ final class ComboSword implements Listener {
 
     private void clear(UUID id) {
         combos.remove(id);
+        Player player = players.remove(id);
+        if (player != null && player.isOnline()) player.sendActionBar(Component.empty());
         combos.values().removeIf(combo -> combo.target.equals(id));
     }
 

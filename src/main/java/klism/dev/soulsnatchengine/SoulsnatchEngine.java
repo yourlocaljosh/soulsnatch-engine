@@ -27,6 +27,9 @@ public final class SoulsnatchEngine extends JavaPlugin {
         getServer().getPluginManager().registerEvents(locks, this);
         Drill drills = new Drill(locks);
         getServer().getPluginManager().registerEvents(drills, this);
+        DrillRecipe drillRecipe = new DrillRecipe(this);
+        getCommand("drillrecipe").setExecutor(drillRecipe);
+        getServer().getPluginManager().registerEvents(drillRecipe, this);
         Souls souls = new Souls(store, kits);
         ring = new RenionRing(this, souls);
         getServer().getPluginManager().registerEvents(ring, this);
@@ -50,14 +53,15 @@ public final class SoulsnatchEngine extends JavaPlugin {
         getServer().getPluginManager().registerEvents(blade, this);
         JuniperAxe axe = new JuniperAxe();
         getServer().getPluginManager().registerEvents(axe, this);
-        getServer().getPluginManager().registerEvents(new ComboSword(blade, axe), this);
+        ComboSword comboSword = new ComboSword(blade, axe);
+        getServer().getPluginManager().registerEvents(comboSword, this);
         AttaxolotlShield shield = new AttaxolotlShield();
         getServer().getPluginManager().registerEvents(shield, this);
         getServer().getPluginManager().registerEvents(blessings, this);
         protection = new RespawnProtection(bodies, souls);
         getServer().getPluginManager().registerEvents(protection, this);
         urns = new SoulUrns(this, souls, artifacts);
-        CombatTags tags = new CombatTags(souls, bodies, protection, urns, shrines);
+        CombatTags tags = new CombatTags(souls, bodies, protection, urns, shrines, comboSword);
         souls.start(tags);
         getCommand("urn").setExecutor(urns);
         getServer().getPluginManager().registerEvents(urns, this);
