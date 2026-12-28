@@ -190,7 +190,7 @@ final class LogoutBodies implements Listener {
         results.set("messages." + body.owner,
                 net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson().serialize(announcement));
         finish(body, 0);
-        plugin.getServer().broadcast(announcement);
+        Announcements.broadcast(announcement);
         Artifacts.announceDrops(event.getDrops());
     }
 

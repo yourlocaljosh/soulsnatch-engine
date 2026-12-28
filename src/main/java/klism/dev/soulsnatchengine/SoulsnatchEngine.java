@@ -7,6 +7,7 @@ public final class SoulsnatchEngine extends JavaPlugin {
 
     @Override
     public void onEnable() {
+        Announcements.connect();
         try {
             store = new SoulStore(getDataFolder());
         } catch (Exception error) {

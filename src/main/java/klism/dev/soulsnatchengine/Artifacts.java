@@ -236,7 +236,7 @@ final class Artifacts implements TabExecutor, Listener {
                     || Blessings.active(item) || Blessings.certificate(item) || Drill.depth(item) >= 0) continue;
             Component name = item.getItemMeta().itemName();
             if (name == null) continue;
-            Bukkit.broadcast(Component.empty().append(name)
+            Announcements.broadcast(Component.empty().append(name)
                     .append(Component.text(" was dropped by death!", NamedTextColor.DARK_GRAY)));
         }
     }

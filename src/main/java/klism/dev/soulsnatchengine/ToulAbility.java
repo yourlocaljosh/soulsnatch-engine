@@ -69,7 +69,7 @@ final class ToulAbility implements Listener {
             terms.set(a.id.toString(), UUID.randomUUID().toString());
             if (previous == null) continue;
             Component name = text(a.name, DARK_RED);
-            Bukkit.broadcast(displaced.hasNext()
+            Announcements.broadcast(displaced.hasNext()
                     ? name.append(text(" has taken ", WHITE)).append(text(displaced.next().name, DARK_RED))
                         .append(text("'s ", WHITE)).append(TOUL).append(text(" spot", WHITE))
                     : name.append(text(" has become a ", WHITE)).append(TOUL));

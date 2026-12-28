@@ -269,7 +269,7 @@ final class SoulUrns implements Listener, TabExecutor {
         for (Player player : Bukkit.getOnlinePlayers()) {
             player.playSound(player.getLocation(), Sound.EVENT_RAID_HORN, 1f, 1f);
         }
-        Bukkit.broadcast(text("The ", WHITE).append(urn.kind.title)
+        Announcements.broadcast(text("The ", WHITE).append(urn.kind.title)
                 .append(text(" has spawned at ")).append(text(coordinates(urn.base), GOLD))
                 .append(text("! It must be delivered to ")).append(text(coordinates(urn.destination), GOLD)).append(text("!")));
     }
@@ -500,7 +500,7 @@ final class SoulUrns implements Listener, TabExecutor {
                     player.getWorld().dropItem(player.getLocation(), extra);
                 }
             }
-            Bukkit.broadcast(text(player.getName() + " picked up the ").append(urn.kind.title).append(text("!")));
+            Announcements.broadcast(text(player.getName() + " picked up the ").append(urn.kind.title).append(text("!")));
             Component message = text("Deliver the urn to ", WHITE).append(text(coordinates(urn.destination), GOLD));
             message = message.append(text(" in ")).append(duration(urn.expiresAt, true));
             player.sendMessage(message.append(text("!")));
@@ -527,7 +527,7 @@ final class SoulUrns implements Listener, TabExecutor {
         urn.base = player.getLocation();
         ground.add(urn);
         save();
-        Bukkit.broadcast(text("The ", WHITE).append(urn.kind.title)
+        Announcements.broadcast(text("The ", WHITE).append(urn.kind.title)
                 .append(text(" at ")).append(text(coordinates(urn.base), GOLD)).append(text(" was dropped!")));
     }
 
@@ -565,7 +565,7 @@ final class SoulUrns implements Listener, TabExecutor {
     private boolean warnIfDue(Urn urn, long now) {
         if (!urn.warningPending || urn.expiresAt <= now || urn.expiresAt - now > HOUR / 2) return false;
         urn.warningPending = false;
-        Bukkit.broadcast(text("The ").append(urn.kind.title).append(text(" will expire in 30m!")));
+        Announcements.broadcast(text("The ").append(urn.kind.title).append(text(" will expire in 30m!")));
         return true;
     }
 
@@ -614,16 +614,16 @@ final class SoulUrns implements Listener, TabExecutor {
                     int credited = souls.deliverUrn(player, reward.souls());
                     player.sendMessage(text("You received " + credited + " bonus souls.", DARK_AQUA));
                 }
-                Bukkit.broadcast(text(player.getName() + " returned the ").append(urn.kind.title).append(text("!")));
+                Announcements.broadcast(text(player.getName() + " returned the ").append(urn.kind.title).append(text("!")));
                 return;
             }
             if (urn.kind == Kind.GEAR) {
-                Bukkit.broadcast(text(player.getName() + " successfully delivered the ").append(urn.kind.title).append(text("!")));
+                Announcements.broadcast(text(player.getName() + " successfully delivered the ").append(urn.kind.title).append(text("!")));
                 UrnRewards.gear(player, urn.kind.title, UrnScaling.tier(urn.gearPlayers));
                 return;
             }
             int credited = souls.deliverUrn(player, urn.value);
-            Bukkit.broadcast(text(player.getName() + " successfully delivered the ").append(urn.kind.title).append(text("!"))
+            Announcements.broadcast(text(player.getName() + " successfully delivered the ").append(urn.kind.title).append(text("!"))
                     .appendNewline().append(text(player.getName() + " received " + credited + " from the "))
                     .append(urn.kind.title).append(text("!")));
         }

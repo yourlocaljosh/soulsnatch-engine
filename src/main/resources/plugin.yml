@@ -4,6 +4,7 @@ version: '${version}'
 main: klism.dev.soulsnatchengine.SoulsnatchEngine
 api-version: '26.4'
 load: POSTWORLD
+softdepend: [DiscordSRV]
 commands:
   forfeitgrace:
     description: End first-join PvP protection after ten minutes

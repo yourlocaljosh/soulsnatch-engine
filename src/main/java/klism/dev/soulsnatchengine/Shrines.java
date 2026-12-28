@@ -3,7 +3,6 @@ package klism.dev.soulsnatchengine;
 import java.util.*;
 import java.util.concurrent.ThreadLocalRandom;
 import net.kyori.adventure.text.Component;
-import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
@@ -127,7 +126,7 @@ final class Shrines implements Listener {
         active = event;
         artifacts.reserve(reserved);
         event.display();
-        Bukkit.broadcast(opened(at));
+        Announcements.broadcast(opened(at));
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
@@ -172,7 +171,7 @@ final class Shrines implements Listener {
                 event.effects.sound();
                 event.at.getWorld().setStorm(true);
                 event.at.getWorld().setThundering(true);
-                Bukkit.broadcast(initiating(event.initiator, event.at));
+                Announcements.broadcast(initiating(event.initiator, event.at));
             }
             return;
         }
@@ -219,25 +218,25 @@ final class Shrines implements Listener {
             active = null;
             event.effects.remove();
             if (!crafted) {
-                Bukkit.broadcast(EXPIRED);
+                Announcements.broadcast(EXPIRED);
                 return;
             }
             ShrineChest.place(event.at.getBlock(), event.recipe.rewards());
             Set<ItemStack> announced = new HashSet<>();
             for (ItemStack reward : event.recipe.rewards()) {
-                if (announced.add(reward.asOne())) Bukkit.broadcast(available(reward, event.at));
+                if (announced.add(reward.asOne())) Announcements.broadcast(available(reward, event.at));
             }
             return;
         }
         if (event.remaining % 200 == 0) store.saveShrine(event.snapshot());
         if (event.remaining % 10 == 0 && !event.effects.visible()) event.display();
         if (event.initiator == null) {
-            if (event.remaining == 5 * 60 * 20) Bukkit.broadcast(EXPIRING);
+            if (event.remaining == 5 * 60 * 20) Announcements.broadcast(EXPIRING);
             return;
         }
         event.timer = null;
         switch (event.remaining) {
-            case 60 * 20, 30 * 20, 15 * 20, 5 * 20 -> Bukkit.broadcast(warning(event.remaining / 20));
+            case 60 * 20, 30 * 20, 15 * 20, 5 * 20 -> Announcements.broadcast(warning(event.remaining / 20));
         }
         if (event.remaining % 4 == 0 && event.at.isChunkLoaded()) event.effects.ash();
     }
