@@ -68,16 +68,35 @@ final class UrnRewards {
         return null;
     }
 
-    static void gear(Player player, Component title) {
+    private static final List<Material> UTILITY = List.of(Material.SLIME_BALL, Material.APPLE,
+            Material.HONEY_BOTTLE, Material.COBWEB, Material.WIND_CHARGE);
+
+    static void gear(Player player, Component title, UrnScaling.Tier tier) {
         var choices = new ArrayList<>(GEAR);
         Collections.shuffle(choices);
-        int count = ThreadLocalRandom.current().nextInt(4, 7);
         Component receipt = Component.empty().append(title).append(text(" gave you:", WHITE));
-        for (Gear gear : choices.subList(0, count)) {
+        for (Gear gear : choices.subList(0, tier.gear())) {
             give(player, gear.create());
             receipt = receipt.appendNewline().append(text("- Maxed " + gear.name(), WHITE));
         }
+        var utilities = new ArrayList<>(UTILITY);
+        Collections.shuffle(utilities);
+        for (Material material : utilities.subList(0, tier.utilities())) {
+            int amount = ThreadLocalRandom.current().nextInt(tier.min(), tier.max() + 1);
+            receipt = giveUtility(player, receipt, material, amount);
+        }
+        receipt = giveUtility(player, receipt, Material.VILLAGER_SPAWN_EGG, tier.eggs());
         player.sendMessage(receipt);
+    }
+
+    private static Component giveUtility(Player player, Component receipt, Material material, int amount) {
+        receipt = receipt.appendNewline().append(text("- " + amount + "x ", WHITE)).append(ItemStack.of(material).effectiveName());
+        while (amount > 0) {
+            int stack = Math.min(amount, material.getMaxStackSize());
+            give(player, ItemStack.of(material, stack));
+            amount -= stack;
+        }
+        return receipt;
     }
 
     static void give(Player player, ItemStack item) {

@@ -44,6 +44,8 @@ final class SoulUrns implements Listener, TabExecutor {
     private static final long HOUR = 3_600_000L;
     private final Location[] sites = new Location[4];
     private Kind nextKind;
+    private Kind nextRegular = Kind.SOUL;
+    private final UrnScaling scaling = new UrnScaling();
     private long nextSpawn;
     private Urn scheduled;
     private int ticks;
@@ -52,6 +54,7 @@ final class SoulUrns implements Listener, TabExecutor {
         final UUID id = UUID.randomUUID();
         final Kind kind;
         final int value;
+        final int gearPlayers;
         Location destination;
         final String artifact;
         long expiresAt = System.currentTimeMillis() + HOUR;
@@ -63,12 +66,13 @@ final class SoulUrns implements Listener, TabExecutor {
         TextDisplay label;
         Interaction hitbox;
 
-        Urn(Location base, Kind kind, int value, Location destination, String artifact) {
+        Urn(Location base, Kind kind, int value, int gearPlayers, Location destination, String artifact) {
             this.artifact = artifact;
             this.destination = destination;
             this.kind = kind;
             this.base = base;
-            this.value = value;
+            this.value = kind == Kind.SOUL ? value : 0;
+            this.gearPlayers = gearPlayers;
         }
 
         void hide() {
@@ -98,7 +102,7 @@ final class SoulUrns implements Listener, TabExecutor {
                     display.setBillboard(Display.Billboard.CENTER);
                     display.text(switch (kind) {
                         case SOUL -> text(value, DARK_AQUA);
-                        case GEAR -> text("GEAR + " + value, DARK_GREEN);
+                        case GEAR -> text("GEAR", DARK_GREEN);
                         case ARTIFACT -> text("ARTIFACT", RED);
                     });
                 });
@@ -125,8 +129,8 @@ final class SoulUrns implements Listener, TabExecutor {
         Location legacyShrine = data.getLocation("shrine");
         for (int i = 0; i < sites.length; i++) sites[i] = data.getLocation("sites." + i);
         if (data.contains("nextKind")) {
-            String savedKind = data.getString("nextKind");
-            nextKind = savedKind == null ? rollKind() : Kind.valueOf(savedKind);
+            nextKind = Kind.valueOf(data.getString("nextKind"));
+            nextRegular = Kind.valueOf(data.getString("nextRegular", nextKind == Kind.GEAR ? "GEAR" : "SOUL"));
             nextSpawn = data.getLong("nextSpawn", System.currentTimeMillis() + 300_000L);
         }
         boolean migrated = false;
@@ -136,10 +140,15 @@ final class SoulUrns implements Listener, TabExecutor {
                 Location base = entries.getLocation(index + ".base");
                 int value = entries.getInt(index + ".value");
                 Kind kind = Kind.valueOf(entries.getString(index + ".kind", "SOUL"));
-                if (base != null && (kind == Kind.ARTIFACT || value > 0)) {
+                if (base != null && (kind != Kind.SOUL || value > 0)) {
                     Location end = entries.getLocation(index + ".destination");
                     String artifact = entries.getString(index + ".artifact");
-                    Urn urn = new Urn(base, kind, value, end == null ? legacyShrine : end, artifact);
+                    int players = entries.getInt(index + ".gearPlayers", 1);
+                    if (kind == Kind.GEAR && !entries.contains(index + ".gearPlayers")) {
+                        players = averagePlayers();
+                        migrated = true;
+                    }
+                    Urn urn = new Urn(base, kind, value, players, end == null ? legacyShrine : end, artifact);
                     if (artifact != null) artifacts.reserve(Map.of(artifact, 1));
                     if (entries.getBoolean(index + ".scheduled", end != null || entries.contains(index + ".expiresAt"))) {
                         // Older versions could save several scheduled urns. Keep the last saved one.
@@ -154,6 +163,13 @@ final class SoulUrns implements Listener, TabExecutor {
                     ground.add(urn);
                 }
             }
+        }
+        if (nextKind != null && !data.contains("nextRegular")) {
+            if (scheduled != null && scheduled.kind != Kind.ARTIFACT) {
+                nextRegular = scheduled.kind == Kind.SOUL ? Kind.GEAR : Kind.SOUL;
+                if (nextKind != Kind.ARTIFACT) nextKind = nextRegular;
+            }
+            migrated = true;
         }
         Bukkit.getOnlinePlayers().forEach(this::clean);
         if (repairDestinations() || migrated) save();
@@ -189,6 +205,7 @@ final class SoulUrns implements Listener, TabExecutor {
         for (int i = 0; i < sites.length; i++) data.set("sites." + i, sites[i]);
         if (nextKind != null) {
             data.set("nextKind", nextKind.name());
+            data.set("nextRegular", nextRegular.name());
             data.set("nextSpawn", nextSpawn);
         }
         List<Urn> all = new ArrayList<>(ground);
@@ -203,6 +220,7 @@ final class SoulUrns implements Listener, TabExecutor {
             data.set("urns." + i + ".destination", urn.destination);
             data.set("urns." + i + ".kind", urn.kind.name());
             data.set("urns." + i + ".value", urn.value);
+            if (urn.kind == Kind.GEAR) data.set("urns." + i + ".gearPlayers", urn.gearPlayers);
         }
         try {
             data.save(file);
@@ -215,9 +233,12 @@ final class SoulUrns implements Listener, TabExecutor {
         return Arrays.stream(sites).filter(Objects::nonNull).count() >= 2;
     }
 
-    private static Kind rollKind() {
-        int roll = ThreadLocalRandom.current().nextInt(100);
-        return roll < 65 ? Kind.SOUL : roll < 90 ? Kind.GEAR : Kind.ARTIFACT;
+    private Kind rollKind() {
+        return ThreadLocalRandom.current().nextInt(10) == 0 ? Kind.ARTIFACT : nextRegular;
+    }
+
+    private int averagePlayers() {
+        return scaling.average(System.currentTimeMillis(), Bukkit.getOnlinePlayers().size());
     }
 
     private Location destinationFor(int site) {
@@ -233,8 +254,10 @@ final class SoulUrns implements Listener, TabExecutor {
         if (scheduled != null || !configured()) return;
         var available = java.util.stream.IntStream.range(0, sites.length).filter(i -> sites[i] != null).toArray();
         int site = available[ThreadLocalRandom.current().nextInt(available.length)];
-        scheduled = new Urn(sites[site], nextKind, nextKind == Kind.ARTIFACT ? 0 : 50, destinationFor(site), null);
+        int players = averagePlayers();
+        scheduled = new Urn(sites[site], nextKind, UrnScaling.tier(players).souls(), players, destinationFor(site), null);
         ground.add(scheduled);
+        if (nextKind != Kind.ARTIFACT) nextRegular = nextKind == Kind.SOUL ? Kind.GEAR : Kind.SOUL;
         nextKind = rollKind();
         nextSpawn = 0;
         save();
@@ -304,6 +327,7 @@ final class SoulUrns implements Listener, TabExecutor {
             if (!configured()) sender.sendMessage("Set at least two sites with /urn setup <0-3> first.");
             else if (nextKind != null) sender.sendMessage("The urn cycle is already running.");
             else {
+                nextRegular = Kind.SOUL;
                 nextKind = rollKind();
                 spawnScheduled();
             }
@@ -349,7 +373,7 @@ final class SoulUrns implements Listener, TabExecutor {
             save();
             return true;
         }
-        if (args.length != 4 || !args[0].equalsIgnoreCase("spawn") || !args[1].matches("[0-3]")) return false;
+        if ((args.length != 3 && args.length != 4) || !args[0].equalsIgnoreCase("spawn") || !args[1].matches("[0-3]")) return false;
         int site = Integer.parseInt(args[1]);
         if (sites[site] == null || !configured()) {
             sender.sendMessage("Set site " + site + " and a second site with /urn setup <0-3> first.");
@@ -361,9 +385,11 @@ final class SoulUrns implements Listener, TabExecutor {
         } catch (IllegalArgumentException invalid) {
             return false;
         }
-        int value = 0;
+        int players = averagePlayers();
+        int value = UrnScaling.tier(players).souls();
         String artifact = null;
         if (kind == Kind.ARTIFACT) {
+            if (args.length != 4) return false;
             artifact = args[3].toLowerCase(Locale.ROOT);
             if (!Artifacts.IDS.contains(artifact)) {
                 sender.sendMessage("Unknown artifact.");
@@ -375,7 +401,8 @@ final class SoulUrns implements Listener, TabExecutor {
                 return true;
             }
             artifacts.reserve(reservation);
-        } else {
+        } else if (args.length == 4) {
+            if (kind != Kind.SOUL) return false;
             try {
                 value = Integer.parseInt(args[3]);
                 if (value <= 0) throw new NumberFormatException();
@@ -384,7 +411,7 @@ final class SoulUrns implements Listener, TabExecutor {
                 return true;
             }
         }
-        Urn urn = new Urn(sites[site], kind, value, destinationFor(site), artifact);
+        Urn urn = new Urn(sites[site], kind, value, players, destinationFor(site), artifact);
         ground.add(urn);
         save();
         announceSpawn(urn);
@@ -545,6 +572,7 @@ final class SoulUrns implements Listener, TabExecutor {
     void tick() {
         ticks++;
         long now = System.currentTimeMillis();
+        scaling.observe(now, Bukkit.getOnlinePlayers().size());
         boolean changed = false;
         for (Iterator<Urn> it = ground.iterator(); it.hasNext();) {
             Urn urn = it.next();
@@ -589,13 +617,12 @@ final class SoulUrns implements Listener, TabExecutor {
                 Bukkit.broadcast(text(player.getName() + " returned the ").append(urn.kind.title).append(text("!")));
                 return;
             }
-            int credited = souls.deliverUrn(player, urn.value);
             if (urn.kind == Kind.GEAR) {
-                Bukkit.broadcast(text(player.getName() + " received ").append(text("gear", DARK_GREEN))
-                        .append(text(" and " + credited + " souls from the ")).append(urn.kind.title).append(text("!")));
-                UrnRewards.gear(player, urn.kind.title);
+                Bukkit.broadcast(text(player.getName() + " successfully delivered the ").append(urn.kind.title).append(text("!")));
+                UrnRewards.gear(player, urn.kind.title, UrnScaling.tier(urn.gearPlayers));
                 return;
             }
+            int credited = souls.deliverUrn(player, urn.value);
             Bukkit.broadcast(text(player.getName() + " successfully delivered the ").append(urn.kind.title).append(text("!"))
                     .appendNewline().append(text(player.getName() + " received " + credited + " from the "))
                     .append(urn.kind.title).append(text("!")));

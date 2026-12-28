@@ -20,6 +20,12 @@ final class ShrineMessages {
         return text(at.getBlockX() + " " + at.getBlockY() + " " + at.getBlockZ(), GOLD);
     }
 
+    static Component countdown(long seconds) {
+        return text("The ", WHITE).append(TITLE).append(text(" will become available in "))
+                .append(text(seconds / 3600 + " hours " + seconds / 60 % 60 + " minutes "
+                        + seconds % 60 + " seconds", GOLD)).append(text("."));
+    }
+
     static Component opened(Location at) {
         return text("The ", WHITE).append(TITLE).append(text(" at ")).append(coordinates(at))
                 .append(text(" has opened. Complete it in ")).append(text("60 minutes", GOLD))

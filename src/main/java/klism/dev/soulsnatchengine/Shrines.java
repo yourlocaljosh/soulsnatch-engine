@@ -195,6 +195,15 @@ final class Shrines implements Listener {
         return active.timer;
     }
 
+    void showStatus(CommandSender sender) {
+        sender.sendMessage(text("The ").append(TITLE).append(text(" is available at "))
+                .append(coordinates(active.at)).append(text("!")));
+        if (active.initiator != null) {
+            sender.sendMessage(text("The ").append(TITLE).append(text(" will drop the reward in "
+                    + Math.ceilDiv(active.remaining, 20) + "s!")));
+        }
+    }
+
     boolean running() {
         return active != null;
     }

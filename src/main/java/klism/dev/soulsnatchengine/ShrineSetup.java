@@ -50,7 +50,19 @@ final class ShrineSetup implements TabExecutor {
 
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
-        if (args.length == 0) return false;
+        if (args.length == 0) {
+            if (shrines.running()) shrines.showStatus(sender);
+            else if (nextSpawn < 0) sender.sendMessage("The shrine cycle has not started.");
+            else {
+                long seconds = Math.max(0, Math.ceilDiv(nextSpawn - System.currentTimeMillis(), 1000L));
+                sender.sendMessage(ShrineMessages.countdown(seconds));
+            }
+            return true;
+        }
+        if (!sender.hasPermission("soulsnatch.shrine")) {
+            sender.sendMessage("You do not have permission to manage shrines.");
+            return true;
+        }
         if (args.length == 2 && args[0].equalsIgnoreCase("cycle") && args[1].equalsIgnoreCase("begin")) {
             if (sites.isEmpty()) sender.sendMessage("Set a site with /shrine setup <id> first.");
             else if (nextSpawn >= 0) sender.sendMessage("The shrine cycle is already running.");
@@ -121,7 +133,7 @@ final class ShrineSetup implements TabExecutor {
 
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command, String label, String[] args) {
-        if (args.length == 0) return List.of();
+        if (args.length == 0 || !sender.hasPermission("soulsnatch.shrine")) return List.of();
         java.util.Collection<String> choices = switch (args.length) {
             case 1 -> List.of("setup", "recipe", "start", "cycle");
             case 2 -> switch (args[0].toLowerCase(Locale.ROOT)) {
@@ -142,7 +154,7 @@ final class ShrineSetup implements TabExecutor {
         boolean running = shrines.running();
         shrines.tick();
         if (nextSpawn < 0 || shrines.running()) return;
-        if (running) schedule(3_600_000L);
+        if (running) schedule(java.time.Duration.ofHours(4).toMillis());
         else if (System.currentTimeMillis() >= nextSpawn) tryStart(org.bukkit.Bukkit.getConsoleSender());
     }
 
