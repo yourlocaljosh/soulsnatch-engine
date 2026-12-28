@@ -30,7 +30,8 @@ import static net.kyori.adventure.text.format.NamedTextColor.*;
 final class Souls implements Listener, CommandExecutor {
     private static final int LEADERBOARD_SIZE = 10;
     private static final int TAG_DISTANCE = 64;
-    private static final Component LEADERBOARD_TITLE = text("SOULS LEADERBOARD", YELLOW, TextDecoration.BOLD);
+    private static final String LEADERBOARD_HEADING = "SOULS LEADERBOARD";
+    private static final Component LEADERBOARD_TITLE = text(LEADERBOARD_HEADING, YELLOW, TextDecoration.BOLD);
     static final Component SNATCH = text("SOULSNATCH!", DARK_PURPLE, TextDecoration.BOLD);
     private final SoulStore store;
     private final Kits kits;
@@ -458,7 +459,8 @@ final class Souls implements Listener, CommandExecutor {
             }
             case "gettouls" -> {
                 if (args.length != 0) return false;
-                StringJoiner report = new StringJoiner("\n").setEmptyValue("No players recorded.");
+                StringJoiner report = new StringJoiner("\n").add(LEADERBOARD_HEADING);
+                if (ranks.isEmpty()) report.add("No players recorded.");
                 ranks.stream().limit(LEADERBOARD_SIZE).forEach(a -> report.add(a.name + " " + a.souls));
                 Announcements.broadcast(text(report.toString()));
             }
