@@ -73,7 +73,7 @@ public final class SoulsnatchEngine extends JavaPlugin {
         getServer().getPluginManager().registerEvents(souls, this);
         getCommand("bookofdeath").setExecutor(book);
         getCommand("kit").setExecutor(kits);
-        for (String name : java.util.List.of("touls", "bouls", "logtouls", "soulstats",
+        for (String name : java.util.List.of("touls", "bouls", "logtouls", "gettouls", "dailytoul", "soulstats",
                 "forfeitgrace", "modifysouls", "resetkitcooldown", "removepacified", "removeinvincibility")) {
             getCommand(name).setExecutor(souls);
         }

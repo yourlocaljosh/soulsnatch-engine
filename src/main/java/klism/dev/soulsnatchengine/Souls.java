@@ -456,6 +456,38 @@ final class Souls implements Listener, CommandExecutor {
                 refresh();
                 sender.sendMessage(text(account.name + " now has " + balance + " souls.", GREEN));
             }
+            case "gettouls" -> {
+                if (args.length != 0) return false;
+                StringJoiner report = new StringJoiner("\n").setEmptyValue("No players recorded.");
+                ranks.stream().limit(LEADERBOARD_SIZE).forEach(a -> report.add(a.name + " " + a.souls));
+                Announcements.broadcast(text(report.toString()));
+            }
+            case "dailytoul" -> {
+                if (args.length != 3) return false;
+                boolean add = args[1].equalsIgnoreCase("add");
+                if (!add && !args[1].equalsIgnoreCase("set")) return false;
+                String name = args[0];
+                Player online = Bukkit.getPlayerExact(name);
+                Account account = online != null ? store.players.get(online.getUniqueId())
+                        : ranks.stream().filter(a -> a.name.equalsIgnoreCase(name)).findFirst().orElse(null);
+                if (account == null) {
+                    sender.sendMessage(text("Unknown player.", RED));
+                    return true;
+                }
+                int previous = account.daily;
+                int total;
+                try {
+                    int amount = Integer.parseInt(args[2]);
+                    total = add ? Math.addExact(previous, amount) : amount;
+                    if (total < 0) throw new IllegalArgumentException();
+                } catch (IllegalArgumentException | ArithmeticException invalid) {
+                    sender.sendMessage(text("Use a whole number that leaves 0 to 2147483647 Daily Touls.", RED));
+                    return true;
+                }
+                account.daily = total;
+                store.save(List.of(account), null);
+                sender.sendMessage(text(account.name + " Daily Touls: " + previous + " -> " + total, GREEN));
+            }
             case "touls" -> {
                 sender.sendMessage(LEADERBOARD_TITLE);
                 for (int i = 0; i < Math.min(LEADERBOARD_SIZE, ranks.size()); i++) {
@@ -477,6 +509,10 @@ final class Souls implements Listener, CommandExecutor {
                 List<Account> leaders = topThree();
                 if (leaders.isEmpty()) {
                     sender.sendMessage("No Touls to record.");
+                    return true;
+                }
+                if (leaders.stream().anyMatch(a -> a.daily == Integer.MAX_VALUE)) {
+                    sender.sendMessage(text("A Toul has reached the Daily Toul limit. No counts changed.", RED));
                     return true;
                 }
                 leaders.forEach(a -> a.daily++);

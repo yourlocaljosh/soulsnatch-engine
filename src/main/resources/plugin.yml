@@ -55,6 +55,14 @@ commands:
     usage: /kit [sotw|lock|grind]
   touls:
     description: Show the top ten soul balances
+  gettouls:
+    description: Broadcast the top ten soul balances to Minecraft and DiscordSRV
+    usage: /gettouls
+    permission: soulsnatch.gettouls
+  dailytoul:
+    description: Adjust a player's Daily Toul count
+    usage: /dailytoul <player> <add|set> <integer>
+    permission: soulsnatch.dailytoul
   bouls:
     description: Show the three lowest soul balances
   soulstats:
@@ -87,4 +95,8 @@ permissions:
   soulsnatch.resetkitcooldown:
     default: op
   soulsnatch.logtouls:
+    default: op
+  soulsnatch.gettouls:
+    default: op
+  soulsnatch.dailytoul:
     default: op
