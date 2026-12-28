@@ -7,7 +7,7 @@ load: POSTWORLD
 softdepend: [DiscordSRV]
 commands:
   forfeitgrace:
-    description: End first-join PvP protection after ten minutes
+    description: End first-join PvP protection after ten minutes (immediately for operators)
     usage: /forfeitgrace
   drillrecipe:
     description: Edit the Drill crafting recipe

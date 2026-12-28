@@ -397,7 +397,7 @@ final class Souls implements Listener, CommandExecutor {
                 Account a = store.players.get(player.getUniqueId());
                 if (a == null || a.graceTicks == 0) {
                     sender.sendMessage(text("You have no active grace period.", RED));
-                } else if (a.graceTicks > FORFEIT_AT) {
+                } else if (a.graceTicks > FORFEIT_AT && !player.isOp()) {
                     sender.sendMessage(text("You can forfeit grace after 10 minutes of play.", RED));
                 } else {
                     a.graceTicks = 0;

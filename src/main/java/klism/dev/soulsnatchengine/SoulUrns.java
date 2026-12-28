@@ -8,6 +8,7 @@ import java.util.logging.Level;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.*;
+import org.bukkit.block.Block;
 import org.bukkit.command.*;
 import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.*;
@@ -61,6 +62,7 @@ final class SoulUrns implements Listener, TabExecutor {
         boolean warningPending = true;
         int pickupTick;
         Location base;
+        Location departure;
         boolean dropRequested;
         ItemDisplay pot;
         TextDisplay label;
@@ -398,6 +400,10 @@ final class SoulUrns implements Listener, TabExecutor {
             event.setCancelled(true);
             if (ticks < urn.pickupTick || expired(urn)) return;
             if (player.getGameMode() == GameMode.SPECTATOR || carried.containsKey(player.getUniqueId())) return;
+            if (souls.graceTicks(player.getUniqueId()) > 0) {
+                player.sendMessage(text("You can't pick up an urn while NO-PVP is active.", RED));
+                return;
+            }
             if (urn.destination == null) {
                 player.sendMessage(text("Two urn sites must be configured before pickup.", RED));
                 return;
@@ -410,6 +416,7 @@ final class SoulUrns implements Listener, TabExecutor {
             }
             it.remove();
             urn.hide();
+            urn.departure = player.getLocation();
             carried.put(player.getUniqueId(), urn);
             var inventory = player.getInventory();
             ItemStack previous = inventory.getItemInOffHand().clone();
@@ -431,7 +438,82 @@ final class SoulUrns implements Listener, TabExecutor {
         return System.currentTimeMillis() >= urn.expiresAt;
     }
 
+    // Portal and ordinary teleports have separate event handlers. Remember the
+    // source, but only release the urn once the world change succeeds.
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void portal(PlayerPortalEvent event) {
+        teleport(event);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void teleport(PlayerTeleportEvent event) {
+        Urn urn = carried.get(event.getPlayer().getUniqueId());
+        if (urn != null) urn.departure = event.getFrom().clone();
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST)
+    public void changedWorld(PlayerChangedWorldEvent event) {
+        Player player = event.getPlayer();
+        Urn urn = carried.get(player.getUniqueId());
+        if (urn == null) return;
+        if (player.getWorld().getEnvironment() == World.Environment.NETHER) {
+            drop(player, urn.departure);
+        } else {
+            urn.departure = player.getLocation();
+        }
+    }
+
+    private static Location outsidePortal(Location from) {
+        Block origin = from.getBlock();
+        if (!touchesPortal(from)) return from;
+
+        // The interaction box is one block wide. Center it in a clear column
+        // and prefer a floor, though a floating urn can also be picked up.
+        Location best = null;
+        double score = Double.MAX_VALUE;
+        for (int x = -3; x <= 3; x++) {
+            for (int z = -3; z <= 3; z++) {
+                for (int y = -2; y <= 2; y++) {
+                    Block feet = origin.getRelative(x, y, z);
+                    if (!clear(feet) || !clear(feet.getRelative(0, 1, 0))) continue;
+                    Location candidate = feet.getLocation().add(0.5, 0, 0.5);
+                    double distance = candidate.distanceSquared(from);
+                    if (!feet.getRelative(0, -1, 0).isSolid()) distance += 1;
+                    if (distance < score) {
+                        best = candidate;
+                        score = distance;
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    private static boolean touchesPortal(Location from) {
+        // A player's center can still be outside the portal when travel starts.
+        for (double x : new double[]{-0.49, 0.49}) {
+            for (double z : new double[]{-0.49, 0.49}) {
+                Block feet = from.clone().add(x, 0, z).getBlock();
+                if (isPortal(feet) || isPortal(feet.getRelative(0, 1, 0))) return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isPortal(Block block) {
+        return block.getType() == Material.NETHER_PORTAL;
+    }
+
+    private static boolean clear(Block block) {
+        return block.isPassable() && !isPortal(block) && !block.isLiquid()
+                && block.getType() != Material.FIRE && block.getType() != Material.SOUL_FIRE;
+    }
+
     private void drop(Player player) {
+        drop(player, player.getLocation());
+    }
+
+    private void drop(Player player, Location source) {
         Urn urn = carried.remove(player.getUniqueId());
         if (urn == null) return;
         clean(player);
@@ -442,7 +524,10 @@ final class SoulUrns implements Listener, TabExecutor {
         }
         urn.dropRequested = false;
         urn.pickupTick = ticks + PICKUP_COOLDOWN;
-        urn.base = player.getLocation();
+        Location location = outsidePortal(source);
+        // If the portal is completely sealed, return to the last pickup site.
+        if (location != null) urn.base = location;
+        urn.departure = null;
         ground.add(urn);
         Announcements.broadcast(text("The ", WHITE).append(urn.kind.title)
                 .append(text(" at ")).append(text(coordinates(urn.base), GOLD)).append(text(" was dropped!")));
@@ -508,6 +593,7 @@ final class SoulUrns implements Listener, TabExecutor {
         UUID id = player.getUniqueId();
         Urn urn = carried.get(id);
         if (urn == null) return;
+        urn.departure = player.getLocation();
         if (expired(urn) || urn.dropRequested || !matches(player, urn) || player.isDead()) {
             drop(player);
         } else if (atShrine(player.getLocation(), urn.destination)) {
