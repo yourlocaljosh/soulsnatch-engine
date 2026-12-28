@@ -7,8 +7,6 @@ import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.block.Block;
 import org.bukkit.command.CommandSender;
-import org.bukkit.configuration.InvalidConfigurationException;
-import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.Player;
 import org.bukkit.event.*;
 import org.bukkit.event.block.*;
@@ -25,7 +23,6 @@ import static net.kyori.adventure.text.format.NamedTextColor.DARK_RED;
 
 final class Shrines implements Listener {
     final Map<String, Location> sites = new LinkedHashMap<>();
-    private final SoulStore store;
     private final Artifacts artifacts;
     private Active active;
 
@@ -50,52 +47,10 @@ final class Shrines implements Listener {
         void display() {
             if (at.isChunkLoaded()) effects.ingredients(recipe.ingredients(), contributors);
         }
-
-        String snapshot() {
-            var data = new YamlConfiguration();
-            data.set("at", at);
-            data.set("ingredients", ShrineSetup.encode(recipe.ingredients()));
-            data.set("rewards", ShrineSetup.encode(recipe.rewards()));
-            data.set("contributors", contributors);
-            data.set("remaining", remaining);
-            data.set("initiator", initiator);
-            data.set("reservation", reservation);
-            return data.saveToString();
-        }
-
-        static Active restore(String state) {
-            var data = new YamlConfiguration();
-            try {
-                data.loadFromString(state);
-            } catch (InvalidConfigurationException error) {
-                throw new IllegalStateException("Invalid saved shrine", error);
-            }
-            var recipe = new ShrineSetup.Recipe(ShrineSetup.decode(data.getString("ingredients")),
-                    ShrineSetup.decode(data.getString("rewards")));
-            Map<String, Integer> reserved = new HashMap<>();
-            var section = data.getConfigurationSection("reservation");
-            if (section != null) {
-                for (String id : section.getKeys(false)) reserved.put(id, section.getInt(id));
-            }
-            reserved.remove("drill"); // Legacy reservations predate craftable Drills.
-            Active event = new Active(Objects.requireNonNull(data.getLocation("at")), recipe, reserved);
-            event.contributors.clear();
-            event.contributors.addAll(data.getStringList("contributors"));
-            event.remaining = data.getInt("remaining");
-            event.initiator = data.getString("initiator");
-            return event;
-        }
     }
 
-    Shrines(SoulStore store, Artifacts artifacts) {
-        this.store = store;
+    Shrines(Artifacts artifacts) {
         this.artifacts = artifacts;
-        String state = store.shrineState();
-        if (state != null) {
-            active = Active.restore(state);
-            artifacts.reserve(active.reservation);
-            active.display();
-        }
     }
 
     private static <T> T choose(List<T> choices) {
@@ -122,7 +77,6 @@ final class Shrines implements Listener {
         }
         Map<String, Integer> reserved = name == null ? artifacts.requiredStock(recipe.rewards()) : Map.of();
         Active event = new Active(at, recipe, reserved);
-        store.saveShrine(event.snapshot());
         active = event;
         artifacts.reserve(reserved);
         event.display();
@@ -151,18 +105,9 @@ final class Shrines implements Listener {
             }
             event.contributors.set(i, player.getName());
             boolean ready = !event.contributors.contains("");
-            int previous = event.remaining;
             if (ready) {
                 event.initiator = player.getName();
                 event.remaining = 120 * 20;
-            }
-            try {
-                store.saveShrine(event.snapshot());
-            } catch (IllegalStateException error) {
-                event.contributors.set(i, "");
-                event.initiator = null;
-                event.remaining = previous;
-                throw error;
             }
             int left = offered.getAmount() - required.getAmount();
             player.getInventory().setItemInMainHand(left == 0 ? ItemStack.empty() : offered.asQuantity(left));
@@ -228,7 +173,6 @@ final class Shrines implements Listener {
             }
             return;
         }
-        if (event.remaining % 200 == 0) store.saveShrine(event.snapshot());
         if (event.remaining % 10 == 0 && !event.effects.visible()) event.display();
         if (event.initiator == null) {
             if (event.remaining == 5 * 60 * 20) Announcements.broadcast(EXPIRING);
@@ -243,8 +187,9 @@ final class Shrines implements Listener {
 
     void close() {
         if (active == null) return;
-        store.saveShrine(active.snapshot());
         active.effects.remove();
+        artifacts.finishReservation(active.reservation, false);
+        active = null;
     }
 
     @EventHandler(ignoreCancelled = true)

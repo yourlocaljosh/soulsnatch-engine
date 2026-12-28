@@ -29,6 +29,7 @@ final class ShrineSetup implements TabExecutor {
     private final Map<String, Location> sites;
     final Map<String, Recipe> recipes = new LinkedHashMap<>();
     private final File file;
+    private static final long COOLDOWN = java.time.Duration.ofHours(4).toMillis();
     private long nextSpawn = -1; // Disabled until an admin starts the cycle.
 
     ShrineSetup(File folder, Shrines shrines) {
@@ -36,7 +37,9 @@ final class ShrineSetup implements TabExecutor {
         sites = shrines.sites;
         file = new File(folder, "shrines.yml");
         var data = YamlConfiguration.loadConfiguration(file);
-        nextSpawn = data.getLong("nextSpawn", -1);
+        if (data.getBoolean("cycleEnabled", data.getLong("nextSpawn", -1) >= 0)) {
+            nextSpawn = System.currentTimeMillis() + COOLDOWN;
+        }
         for (String id : data.getStringList("ids")) {
             Location site = data.getLocation("sites." + sites.size());
             sites.put(id, site);
@@ -67,7 +70,7 @@ final class ShrineSetup implements TabExecutor {
             if (sites.isEmpty()) sender.sendMessage("Set a site with /shrine setup <id> first.");
             else if (nextSpawn >= 0) sender.sendMessage("The shrine cycle is already running.");
             else {
-                schedule(0);
+                enableCycle();
                 sender.sendMessage("Shrine cycle started.");
                 tryStart(sender);
             }
@@ -154,18 +157,18 @@ final class ShrineSetup implements TabExecutor {
         boolean running = shrines.running();
         shrines.tick();
         if (nextSpawn < 0 || shrines.running()) return;
-        if (running) schedule(java.time.Duration.ofHours(4).toMillis());
+        if (running) nextSpawn = System.currentTimeMillis() + COOLDOWN;
         else if (System.currentTimeMillis() >= nextSpawn) tryStart(org.bukkit.Bukkit.getConsoleSender());
     }
 
     private void tryStart(CommandSender sender) {
         if (shrines.running()) return;
         shrines.start(sender, null, null, recipes);
-        if (!shrines.running()) schedule(60_000L);
+        if (!shrines.running()) nextSpawn = System.currentTimeMillis() + 60_000L;
     }
 
-    private void schedule(long delay) {
-        nextSpawn = System.currentTimeMillis() + delay;
+    private void enableCycle() {
+        nextSpawn = System.currentTimeMillis();
         try {
             save();
         } catch (IOException error) {
@@ -176,7 +179,7 @@ final class ShrineSetup implements TabExecutor {
     // Use numeric paths so dots in admin-supplied names don't create nested keys.
     void save() throws IOException {
         var data = new YamlConfiguration();
-        data.set("nextSpawn", nextSpawn);
+        data.set("cycleEnabled", nextSpawn >= 0);
         data.set("ids", List.copyOf(sites.keySet()));
         int index = 0;
         for (Location site : sites.values()) data.set("sites." + index++, site);

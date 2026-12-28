@@ -79,7 +79,7 @@ final class SoulStore implements AutoCloseable {
         });
     }
 
-    void finishReservation(Map<String, Integer> amounts, boolean completed, boolean finishShrine) {
+    void finishReservation(Map<String, Integer> amounts, boolean completed) {
         Map<String, Stock> updates = new HashMap<>();
         amounts.forEach((id, count) -> {
             Stock old = stock(id);
@@ -87,31 +87,15 @@ final class SoulStore implements AutoCloseable {
             updates.put(id, new Stock(old.total(), Math.addExact(old.issued(), completed ? count : 0),
                     old.reserved() - count));
         });
-        saveStocks(updates, finishShrine);
+        if (completed) saveStocks(updates);
+        else stocks.putAll(updates);
     }
 
     private void saveStock(String id, Stock stock) {
-        saveStocks(Map.of(id, stock), false);
+        saveStocks(Map.of(id, stock));
     }
 
-    String shrineState() {
-        try (var sql = db.createStatement(); var result = sql.executeQuery("SELECT state FROM active_shrine")) {
-            return result.next() ? result.getString(1) : null;
-        } catch (SQLException error) {
-            throw new IllegalStateException("Cannot read active shrine", error);
-        }
-    }
-
-    void saveShrine(String state) {
-        try (var sql = db.prepareStatement("INSERT OR REPLACE INTO active_shrine VALUES (1, ?)")) {
-            sql.setString(1, state);
-            sql.executeUpdate();
-        } catch (SQLException error) {
-            throw new IllegalStateException("Cannot save active shrine", error);
-        }
-    }
-
-    private void saveStocks(Map<String, Stock> updates, boolean finishShrine) {
+    private void saveStocks(Map<String, Stock> updates) {
         try (var sql = db.prepareStatement("INSERT OR REPLACE INTO artifact_stock (id, total, issued) VALUES (?, ?, ?)")) {
             db.setAutoCommit(false);
             for (var entry : updates.entrySet()) {
@@ -121,12 +105,6 @@ final class SoulStore implements AutoCloseable {
                 sql.addBatch();
             }
             if (!updates.isEmpty()) sql.executeBatch();
-            // Commit the payout and close its event together to prevent replay on restart.
-            if (finishShrine) {
-                try (var clear = db.createStatement()) {
-                    clear.executeUpdate("DELETE FROM active_shrine");
-                }
-            }
             db.commit();
             db.setAutoCommit(true);
             stocks.putAll(updates);
@@ -147,6 +125,7 @@ final class SoulStore implements AutoCloseable {
         db = DriverManager.getConnection("jdbc:sqlite:" + new File(folder, "souls.db").getAbsolutePath());
         try (Statement sql = db.createStatement()) {
             sql.executeUpdate("CREATE TABLE IF NOT EXISTS active_shrine (id INTEGER PRIMARY KEY, state TEXT NOT NULL)");
+            sql.executeUpdate("DELETE FROM active_shrine"); // Discard pre-upgrade events.
             sql.executeUpdate("""
                 CREATE TABLE IF NOT EXISTS players (
                     id TEXT PRIMARY KEY, name TEXT, souls INTEGER, gained INTEGER, lost INTEGER,

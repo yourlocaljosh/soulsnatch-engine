@@ -120,21 +120,21 @@ final class Artifacts implements TabExecutor, Listener {
     }
 
     void finishReservation(Map<String, Integer> amounts, boolean completed) {
-        store.finishReservation(amounts, completed, true);
+        store.finishReservation(amounts, completed);
         amounts.keySet().forEach(menu::refresh);
     }
 
     record Reward(ItemStack item, int souls) {}
 
     void releaseUrn(String id) {
-        store.finishReservation(Map.of(id, 1), false, false);
+        store.finishReservation(Map.of(id, 1), false);
         menu.refresh(id);
     }
 
     Reward claimUrn(String reservedId) {
         if (reservedId != null) {
             ItemStack reward = ITEMS.get(reservedId).get();
-            store.finishReservation(Map.of(reservedId, 1), true, false);
+            store.finishReservation(Map.of(reservedId, 1), true);
             menu.refresh(reservedId);
             return new Reward(reward, 0);
         }

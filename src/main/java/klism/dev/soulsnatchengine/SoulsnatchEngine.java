@@ -38,7 +38,7 @@ public final class SoulsnatchEngine extends JavaPlugin {
         bodies = new LogoutBodies(this, souls, staff);
         Blessings blessings = new Blessings(bodies);
         Artifacts artifacts = new Artifacts(store);
-        shrines = new Shrines(store, artifacts);
+        shrines = new Shrines(artifacts);
         getServer().getPluginManager().registerEvents(new ShrineChest(this), this);
         ShrineSetup shrineSetup = new ShrineSetup(getDataFolder(), shrines);
         getCommand("shrine").setExecutor(shrineSetup);

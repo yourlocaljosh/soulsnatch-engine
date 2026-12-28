@@ -126,101 +126,22 @@ final class SoulUrns implements Listener, TabExecutor {
         key = new NamespacedKey(plugin, "soul_urn");
         file = new File(plugin.getDataFolder(), "urns.yml");
         YamlConfiguration data = YamlConfiguration.loadConfiguration(file);
-        Location legacyShrine = data.getLocation("shrine");
         for (int i = 0; i < sites.length; i++) sites[i] = data.getLocation("sites." + i);
         if (data.contains("nextKind")) {
             nextKind = Kind.valueOf(data.getString("nextKind"));
             nextRegular = Kind.valueOf(data.getString("nextRegular", nextKind == Kind.GEAR ? "GEAR" : "SOUL"));
-            nextSpawn = data.getLong("nextSpawn", System.currentTimeMillis() + 300_000L);
-        }
-        boolean migrated = false;
-        var entries = data.getConfigurationSection("urns");
-        if (entries != null) {
-            for (String index : entries.getKeys(false)) {
-                Location base = entries.getLocation(index + ".base");
-                int value = entries.getInt(index + ".value");
-                Kind kind = Kind.valueOf(entries.getString(index + ".kind", "SOUL"));
-                if (base != null && (kind != Kind.SOUL || value > 0)) {
-                    Location end = entries.getLocation(index + ".destination");
-                    String artifact = entries.getString(index + ".artifact");
-                    int players = entries.getInt(index + ".gearPlayers", 1);
-                    if (kind == Kind.GEAR && !entries.contains(index + ".gearPlayers")) {
-                        players = averagePlayers();
-                        migrated = true;
-                    }
-                    Urn urn = new Urn(base, kind, value, players, end == null ? legacyShrine : end, artifact);
-                    if (artifact != null) artifacts.reserve(Map.of(artifact, 1));
-                    if (entries.getBoolean(index + ".scheduled", end != null || entries.contains(index + ".expiresAt"))) {
-                        // Older versions could save several scheduled urns. Keep the last saved one.
-                        if (scheduled != null) ground.remove(scheduled);
-                        scheduled = urn;
-                    }
-                    if (!entries.contains(index + ".expiresAt")) migrated = true;
-                    urn.expiresAt = entries.getLong(index + ".expiresAt", urn.expiresAt);
-                    boolean pending = urn.expiresAt - System.currentTimeMillis() > HOUR / 2;
-                    if (urn == scheduled) pending = data.getBoolean("warningPending", pending);
-                    urn.warningPending = entries.getBoolean(index + ".warningPending", pending);
-                    ground.add(urn);
-                }
-            }
-        }
-        if (nextKind != null && !data.contains("nextRegular")) {
-            if (scheduled != null && scheduled.kind != Kind.ARTIFACT) {
-                nextRegular = scheduled.kind == Kind.SOUL ? Kind.GEAR : Kind.SOUL;
-                if (nextKind != Kind.ARTIFACT) nextKind = nextRegular;
-            }
-            migrated = true;
+            nextSpawn = System.currentTimeMillis() + HOUR;
         }
         Bukkit.getOnlinePlayers().forEach(this::clean);
-        if (repairDestinations() || migrated) save();
+        if (data.contains("urns") || data.contains("nextSpawn")) save();
     }
 
-    // Legacy manual urns could be saved before an admin ever set /urn end.
-    private boolean repairDestinations() {
-        if (!configured()) return false;
-        boolean changed = false;
-        for (Urn urn : ground) {
-            if (urn.destination != null) continue;
-            int nearest = -1;
-            double best = Double.POSITIVE_INFINITY;
-            for (int i = 0; i < sites.length; i++) {
-                Location site = sites[i];
-                if (site == null || !site.getWorld().equals(urn.base.getWorld())) continue;
-                double distance = site.distanceSquared(urn.base);
-                if (distance < best) {
-                    nearest = i;
-                    best = distance;
-                }
-            }
-            urn.destination = nearest < 0 ? Arrays.stream(sites).filter(Objects::nonNull).findFirst().orElseThrow()
-                    : destinationFor(nearest);
-            changed = true;
-        }
-        return changed;
-    }
-
-    // A carried urn keeps its last ground location as a fallback on unexpected shutdown.
     private void save() {
         YamlConfiguration data = new YamlConfiguration();
         for (int i = 0; i < sites.length; i++) data.set("sites." + i, sites[i]);
         if (nextKind != null) {
             data.set("nextKind", nextKind.name());
             data.set("nextRegular", nextRegular.name());
-            data.set("nextSpawn", nextSpawn);
-        }
-        List<Urn> all = new ArrayList<>(ground);
-        all.addAll(carried.values());
-        for (int i = 0; i < all.size(); i++) {
-            Urn urn = all.get(i);
-            data.set("urns." + i + ".base", urn.base);
-            data.set("urns." + i + ".scheduled", urn == scheduled);
-            data.set("urns." + i + ".artifact", urn.artifact);
-            data.set("urns." + i + ".warningPending", urn.warningPending);
-            data.set("urns." + i + ".expiresAt", urn.expiresAt);
-            data.set("urns." + i + ".destination", urn.destination);
-            data.set("urns." + i + ".kind", urn.kind.name());
-            data.set("urns." + i + ".value", urn.value);
-            if (urn.kind == Kind.GEAR) data.set("urns." + i + ".gearPlayers", urn.gearPlayers);
         }
         try {
             data.save(file);
@@ -368,7 +289,6 @@ final class SoulUrns implements Listener, TabExecutor {
             }
             int site = Integer.parseInt(args[1]);
             sites[site] = player.getLocation();
-            repairDestinations();
             sender.sendMessage("Urn site " + site + " set at " + coordinates(sites[site]) + ".");
             save();
             return true;
@@ -413,7 +333,6 @@ final class SoulUrns implements Listener, TabExecutor {
         }
         Urn urn = new Urn(sites[site], kind, value, players, destinationFor(site), artifact);
         ground.add(urn);
-        save();
         announceSpawn(urn);
         return true;
     }
@@ -519,14 +438,12 @@ final class SoulUrns implements Listener, TabExecutor {
         if (expired(urn)) {
             discard(urn);
             player.sendMessage("Urn expired");
-            save();
             return;
         }
         urn.dropRequested = false;
         urn.pickupTick = ticks + PICKUP_COOLDOWN;
         urn.base = player.getLocation();
         ground.add(urn);
-        save();
         Announcements.broadcast(text("The ", WHITE).append(urn.kind.title)
                 .append(text(" at ")).append(text(coordinates(urn.base), GOLD)).append(text(" was dropped!")));
     }
@@ -562,31 +479,27 @@ final class SoulUrns implements Listener, TabExecutor {
         finish(urn);
     }
 
-    private boolean warnIfDue(Urn urn, long now) {
-        if (!urn.warningPending || urn.expiresAt <= now || urn.expiresAt - now > HOUR / 2) return false;
+    private void warnIfDue(Urn urn, long now) {
+        if (!urn.warningPending || urn.expiresAt <= now || urn.expiresAt - now > HOUR / 2) return;
         urn.warningPending = false;
         Announcements.broadcast(text("The ").append(urn.kind.title).append(text(" will expire in 30m!")));
-        return true;
     }
 
     void tick() {
         ticks++;
         long now = System.currentTimeMillis();
         scaling.observe(now, Bukkit.getOnlinePlayers().size());
-        boolean changed = false;
         for (Iterator<Urn> it = ground.iterator(); it.hasNext();) {
             Urn urn = it.next();
             if (now >= urn.expiresAt) {
                 it.remove();
                 discard(urn);
-                changed = true;
             } else {
-                changed |= warnIfDue(urn, now);
+                warnIfDue(urn, now);
                 if (ticks % 2 == 0) urn.animate(ticks);
             }
         }
-        for (Urn urn : carried.values()) changed |= warnIfDue(urn, now);
-        if (changed) save();
+        for (Urn urn : carried.values()) warnIfDue(urn, now);
         if (!carried.isEmpty()) Bukkit.getOnlinePlayers().forEach(this::checkCarrier);
         if (nextKind != null && scheduled == null && now >= nextSpawn) spawnScheduled();
     }
@@ -607,7 +520,6 @@ final class SoulUrns implements Listener, TabExecutor {
             carried.remove(id);
             finish(urn);
             clean(player);
-            save();
             if (reward != null) {
                 UrnRewards.give(player, reward.item());
                 if (reward.souls() > 0) {
@@ -685,7 +597,10 @@ final class SoulUrns implements Listener, TabExecutor {
     }
 
     void close() {
-        for (Player player : Bukkit.getOnlinePlayers()) drop(player);
-        ground.forEach(Urn::hide);
+        ground.forEach(this::discard);
+        carried.values().forEach(this::discard);
+        ground.clear();
+        carried.clear();
+        Bukkit.getOnlinePlayers().forEach(this::clean);
     }
 }
