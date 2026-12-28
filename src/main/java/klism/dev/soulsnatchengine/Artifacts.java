@@ -48,7 +48,7 @@ final class Artifacts implements TabExecutor, Listener {
             Map.entry("renion_ring", RenionRing::create),
             Map.entry("certificate_of_blessing", Blessings::certificate),
             Map.entry("attaxolotl_shield", AttaxolotlShield::create));
-    private static final List<String> IDS = ITEMS.keySet().stream().sorted().toList();
+    static final List<String> IDS = ITEMS.keySet().stream().sorted().toList();
     private final SoulStore store;
     private final StockMenu menu = new StockMenu();
 
@@ -120,13 +120,24 @@ final class Artifacts implements TabExecutor, Listener {
     }
 
     void finishReservation(Map<String, Integer> amounts, boolean completed) {
-        store.finishReservation(amounts, completed);
+        store.finishReservation(amounts, completed, true);
         amounts.keySet().forEach(menu::refresh);
     }
 
     record Reward(ItemStack item, int souls) {}
 
-    Reward claimRandom() {
+    void releaseUrn(String id) {
+        store.finishReservation(Map.of(id, 1), false, false);
+        menu.refresh(id);
+    }
+
+    Reward claimUrn(String reservedId) {
+        if (reservedId != null) {
+            ItemStack reward = ITEMS.get(reservedId).get();
+            store.finishReservation(Map.of(reservedId, 1), true, false);
+            menu.refresh(reservedId);
+            return new Reward(reward, 0);
+        }
         var available = IDS.stream().filter(id -> store.stock(id).available() > 0).toList();
         if (available.isEmpty()) return null;
         boolean bonus = available.equals(List.of("certificate_of_blessing"));

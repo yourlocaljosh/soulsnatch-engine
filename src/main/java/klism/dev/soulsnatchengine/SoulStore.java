@@ -79,7 +79,7 @@ final class SoulStore implements AutoCloseable {
         });
     }
 
-    void finishReservation(Map<String, Integer> amounts, boolean completed) {
+    void finishReservation(Map<String, Integer> amounts, boolean completed, boolean finishShrine) {
         Map<String, Stock> updates = new HashMap<>();
         amounts.forEach((id, count) -> {
             Stock old = stock(id);
@@ -87,7 +87,7 @@ final class SoulStore implements AutoCloseable {
             updates.put(id, new Stock(old.total(), Math.addExact(old.issued(), completed ? count : 0),
                     old.reserved() - count));
         });
-        saveStocks(updates, true);
+        saveStocks(updates, finishShrine);
     }
 
     private void saveStock(String id, Stock stock) {

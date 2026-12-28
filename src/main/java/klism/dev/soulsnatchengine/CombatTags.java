@@ -16,6 +16,7 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.PlayerDeathEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 
@@ -48,11 +49,19 @@ final class CombatTags implements Listener {
         return remaining.containsKey(id);
     }
 
+    @SuppressWarnings("deprecation")
+    static boolean dealtDamage(EntityDamageEvent event) {
+        // Paper subtracts spent golden hearts before reporting final health damage.
+        var absorption = EntityDamageEvent.DamageModifier.ABSORPTION;
+        return event.getFinalDamage() > 0
+                || (event.isApplicable(absorption) && event.getDamage(absorption) < 0);
+    }
+
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void hit(EntityDamageByEntityEvent event) {
         if (event.getEntity() instanceof Player victim
                 && event.getDamageSource().getCausingEntity() instanceof Player attacker
-                && !victim.equals(attacker) && event.getFinalDamage() > 0) {
+                && !victim.equals(attacker) && dealtDamage(event)) {
             protection.hit(victim, attacker);
             attackers.put(victim.getUniqueId(), attacker.getUniqueId());
             tag(victim, SECONDS);

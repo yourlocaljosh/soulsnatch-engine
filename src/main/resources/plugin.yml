@@ -33,7 +33,7 @@ commands:
     permission: soulsnatch.soulgive
   urn:
     description: Locate active urns, check the next spawn or manage urns
-    usage: /urn | /urn cycle begin | /urn setup <0-3> | /urn spawn [soul|gear] [value] | /urn spawn artifact | /urn end <x> <y> <z> | /urn reset
+    usage: /urn | /urn cycle begin | /urn setup <0-3> | /urn spawn <0-3> <soul|gear> <value> | /urn spawn <0-3> artifact <artifact> | /urn kill | /urn reset
   removepacified:
     description: Clear pacification for yourself or a player
     usage: /removepacified [player]

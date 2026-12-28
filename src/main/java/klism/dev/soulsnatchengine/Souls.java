@@ -379,8 +379,12 @@ final class Souls implements Listener, CommandExecutor {
         PotionEffect current = player.getPotionEffect(type);
         if (current == null) {
             player.addPotionEffect(new PotionEffect(type, duration, amplifier));
-        } else if (!current.isInfinite() && current.getDuration() < duration && current.getAmplifier() <= amplifier) {
-            player.addPotionEffect(current.withDuration(duration).withAmplifier(amplifier));
+            return;
+        }
+        int targetDuration = current.isInfinite() ? current.getDuration() : Math.max(current.getDuration(), duration);
+        int targetAmplifier = Math.max(current.getAmplifier(), amplifier);
+        if (targetDuration != current.getDuration() || targetAmplifier != current.getAmplifier()) {
+            player.addPotionEffect(current.withDuration(targetDuration).withAmplifier(targetAmplifier));
         }
     }
 

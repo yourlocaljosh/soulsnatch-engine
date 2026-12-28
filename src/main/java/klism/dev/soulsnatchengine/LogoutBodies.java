@@ -161,7 +161,7 @@ final class LogoutBodies implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void damage(EntityDamageEvent event) {
         Body body = byZombie.get(event.getEntity());
-        if (body != null && event.getFinalDamage() > 0) {
+        if (body != null && CombatTags.dealtDamage(event)) {
             body.ticks = body.duration;
             if (event.getDamageSource().getCausingEntity() instanceof Player attacker) {
                 body.attacker = attacker.getUniqueId();
