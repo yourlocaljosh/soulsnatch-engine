@@ -37,7 +37,9 @@ final class Souls implements Listener, CommandExecutor {
     private final Kits kits;
     private final Scoreboard board = Bukkit.getScoreboardManager().getNewScoreboard();
     private final Objective sidebar = board.registerNewObjective("touls", Criteria.DUMMY, LEADERBOARD_TITLE);
-    private final Objective below = board.registerNewObjective("souls", Criteria.DUMMY, Component.empty());
+    private final Scoreboard hillBoard = Bukkit.getScoreboardManager().getNewScoreboard();
+    private final List<Scoreboard> boards = List.of(board, hillBoard);
+    private final Objective hillSidebar = hillBoard.registerNewObjective("koth", Criteria.DUMMY, HillCapture.TITLE);
     private final Map<UUID, HealthDisplay> displayedHealth = new HashMap<>();
     private List<Account> ranks = List.of();
     private CombatTags tags;
@@ -45,7 +47,15 @@ final class Souls implements Listener, CommandExecutor {
     Souls(SoulStore store, Kits kits) {
         this.kits = kits;
         this.store = store;
-        below.setDisplaySlot(DisplaySlot.BELOW_NAME);
+        for (Scoreboard target : boards) {
+            target.registerNewObjective("souls", Criteria.DUMMY, Component.empty()).setDisplaySlot(DisplaySlot.BELOW_NAME);
+        }
+        hillSidebar.setDisplaySlot(DisplaySlot.SIDEBAR);
+        hillSidebar.numberFormat(io.papermc.paper.scoreboard.numbers.NumberFormat.blank());
+        Score spacer = hillSidebar.getScore("space");
+        spacer.customName(Component.empty());
+        spacer.setScore(2);
+        hillSidebar.getScore("capture").setScore(1);
         sidebar.setDisplaySlot(DisplaySlot.SIDEBAR);
         sidebar.numberFormat(io.papermc.paper.scoreboard.numbers.NumberFormat.blank());
     }
@@ -122,9 +132,11 @@ final class Souls implements Listener, CommandExecutor {
         }
         for (Player player : Bukkit.getOnlinePlayers()) {
             String name = player.getName();
-            Team team = board.getTeam(name);
-            if (team == null) team = board.registerNewTeam(name);
-            team.addEntry(name);
+            for (Scoreboard target : boards) {
+                Team team = target.getTeam(name);
+                if (team == null) team = target.registerNewTeam(name);
+                team.addEntry(name);
+            }
             updateBelowName(player);
             tags.show(player);
         }
@@ -133,6 +145,23 @@ final class Souls implements Listener, CommandExecutor {
     @EventHandler
     public void quit(PlayerQuitEvent event) {
         displayedHealth.remove(event.getPlayer().getUniqueId());
+    }
+
+    void hillStatus(Component line) {
+        hillSidebar.getScore("capture").customName(line);
+    }
+
+    void showHill(Player player, boolean nearby) {
+        Scoreboard current = player.getScoreboard();
+        if (nearby && current == board) player.setScoreboard(hillBoard);
+        if (!nearby && current == hillBoard) player.setScoreboard(board);
+    }
+
+    void suffix(Player player, Component suffix) {
+        for (Scoreboard target : boards) {
+            Team team = target.getEntryTeam(player.getName());
+            if (team != null && !team.suffix().equals(suffix)) team.suffix(suffix);
+        }
     }
 
     private record HealthDisplay(int total, boolean absorbing) {
@@ -148,7 +177,6 @@ final class Souls implements Listener, CommandExecutor {
 
     private void updateBelowName(Player player, HealthDisplay health) {
         // The native below-name line shares the viewer-specific nametag visibility check.
-        Score score = below.getScore(player.getName());
         int count = balance(player.getUniqueId());
         displayedHealth.put(player.getUniqueId(), health);
         Component label = text(health.total(), health.absorbing() ? YELLOW : RED)
@@ -157,8 +185,12 @@ final class Souls implements Listener, CommandExecutor {
         if (invincibleTicks(player.getUniqueId()) > 0) {
             label = label.append(text(" (INVINCIBLE)", GRAY));
         }
-        score.setScore(count);
-        score.numberFormat(io.papermc.paper.scoreboard.numbers.NumberFormat.fixed(label));
+        var format = io.papermc.paper.scoreboard.numbers.NumberFormat.fixed(label);
+        for (Scoreboard target : boards) {
+            Score score = target.getObjective("souls").getScore(player.getName());
+            score.setScore(count);
+            score.numberFormat(format);
+        }
     }
 
     private static final int GRACE = 30 * 60 * 20;

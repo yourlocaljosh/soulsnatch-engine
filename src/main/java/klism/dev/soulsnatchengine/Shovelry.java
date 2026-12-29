@@ -86,7 +86,7 @@ final class Shovelry implements Listener {
                 || type == Material.ENDER_CHEST || storesItems(block)
                 || locks.locked(block) || ArtifactBlocks.protectedAt(player, block)) return;
         var data = block.getBlockData();
-        BlockBreakEvent event = new BlockBreakEvent(block, player);
+        BlockBreakEvent event = new ArtifactBlocks.AbilityBreak(block, player);
         event.setDropItems(false);
         if (!event.callEvent() || !data.equals(block.getBlockData()) || locks.locked(block)) return;
         block.setType(Material.AIR);

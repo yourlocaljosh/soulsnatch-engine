@@ -6,6 +6,9 @@ api-version: '26.4'
 load: POSTWORLD
 softdepend: [DiscordSRV]
 commands:
+  koth:
+    description: Check or manage Ruler of the Hill
+    usage: /koth | /koth setup <0-4> | /koth start | /koth stop
   forfeitgrace:
     description: End first-join PvP protection after ten minutes (immediately for operators)
     usage: /forfeitgrace
@@ -29,7 +32,7 @@ commands:
     permission: soulsnatch.stock
   soulgive:
     description: Give yourself a custom item for debugging
-    usage: /soulgive <certificate_of_blessing|attaxolotl_shield|drill|arrow_deflect_charm|renion_ring|selettolens_combo_sword|jane|vincents_sword|souris_shovel|junipers_axe|staff_of_heaven|klisms_scythe>
+    usage: /soulgive <certificate_of_blessing|attaxolotl_shield|drill|arrow_deflect_charm|renion_ring|selettolens_combo_sword|jane|vincents_sword|souris_shovel|junipers_axe|staff_of_heaven|klisms_scythe|mythical_stew|bl4z3dudes_drill|lava_strider_boots>
     permission: soulsnatch.soulgive
   urn:
     description: Locate active urns, check the next spawn or manage urns
@@ -82,6 +85,8 @@ commands:
   bookofdeath:
     description: Browse the history of player kills
 permissions:
+  soulsnatch.koth:
+    default: op
   soulsnatch.drillrecipe:
     default: op
   soulsnatch.shrine:

@@ -14,6 +14,10 @@ import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.Tag;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.event.block.BlockBreakEvent;
+import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.command.Command;
 import org.bukkit.command.CommandSender;
 import org.bukkit.command.TabExecutor;
@@ -38,7 +42,13 @@ final class Artifacts implements TabExecutor, Listener {
     private static final Component LABEL = Component.text("ARTIFACT", NamedTextColor.DARK_RED, TextDecoration.BOLD)
             .decoration(TextDecoration.ITALIC, false);
     static final String SCYTHE = "klisms_scythe";
+    private static final NamespacedKey SCYTHE_LEAVES = new NamespacedKey("soulsnatch-engine", "scythe_leaves");
+    private static final Component SCYTHE_NAME =
+            Component.text("Klism's Scythe", NamedTextColor.DARK_PURPLE, TextDecoration.BOLD);
     private static final Map<String, Supplier<ItemStack>> ITEMS = Map.ofEntries(
+            Map.entry("mythical_stew", MythicalStew::create),
+            Map.entry(AreaDrill.ID, AreaDrill::create),
+            Map.entry("lava_strider_boots", LavaStrider::create),
             Map.entry(SCYTHE, () -> scythe(ItemStack.of(Material.DIAMOND_HOE))),
             Map.entry("arrow_deflect_charm", ArrowDeflectCharm::create),
             Map.entry("selettolens_combo_sword", ComboSword::create),
@@ -54,14 +64,62 @@ final class Artifacts implements TabExecutor, Listener {
     static final List<String> URN_IDS = IDS.stream().filter(id -> !SCYTHE.equals(id)).toList();
 
     static ItemStack scythe(ItemStack item) {
-        item.removeEnchantment(org.bukkit.enchantments.Enchantment.SILK_TOUCH);
-        item.addUnsafeEnchantment(org.bukkit.enchantments.Enchantment.EFFICIENCY, 6);
-        item.addUnsafeEnchantment(org.bukkit.enchantments.Enchantment.FORTUNE, 7);
+        var previousLore = item.lore();
         item.editMeta(meta -> {
+            updateScytheEnchants(meta);
             meta.displayName(null);
-            meta.itemName(Component.text("Klism's Scythe", NamedTextColor.DARK_PURPLE, TextDecoration.BOLD));
+            meta.itemName(SCYTHE_NAME);
+            meta.lore(List.of(Component.text("Every 64th leaf mined by the player drops a golden apple", NamedTextColor.GRAY)
+                    .decoration(TextDecoration.ITALIC, false)));
         });
-        return mark(item);
+        mark(item);
+        if (previousLore != null) {
+            var lore = new ArrayList<>(item.lore());
+            lore.addAll(previousLore);
+            item.lore(lore);
+        }
+        return item;
+    }
+
+    private static boolean updateScytheEnchants(ItemMeta meta) {
+        boolean changed = meta.removeEnchant(Enchantment.SILK_TOUCH);
+        for (var enchant : List.of(Enchantment.EFFICIENCY, Enchantment.FORTUNE)) {
+            if (meta.getEnchantLevel(enchant) != 5) {
+                meta.addEnchant(enchant, 5, true);
+                changed = true;
+            }
+        }
+        return changed;
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void mineLeaf(BlockBreakEvent event) {
+        var block = event.getBlock();
+        if (event instanceof ArtifactBlocks.AbilityBreak || !event.isDropItems() || !Tag.LEAVES.isTagged(block.getType())) return;
+        Player player = event.getPlayer();
+        ItemStack tool = player.getInventory().getItemInMainHand();
+        if (tool.getType() != Material.DIAMOND_HOE || !isArtifact(tool)
+                || !SCYTHE_NAME.equals(tool.getItemMeta().itemName())) return;
+
+        var data = player.getPersistentDataContainer();
+        int count = (data.getOrDefault(SCYTHE_LEAVES, PersistentDataType.INTEGER, 0) + 1) % 64;
+        data.set(SCYTHE_LEAVES, PersistentDataType.INTEGER, count);
+        if (count == 0) {
+            block.getWorld().dropItemNaturally(block.getLocation(), ItemStack.of(Material.GOLDEN_APPLE));
+        }
+    }
+
+    static ItemStack create(Material type, Component name, String description, boolean active) {
+        ItemStack item = ItemStack.of(type);
+        item.editMeta(meta -> {
+            meta.itemName(name);
+            meta.lore(List.of(Component.text(description, NamedTextColor.GRAY).decoration(TextDecoration.ITALIC, false)));
+        });
+        return active ? markActive(item) : mark(item);
+    }
+
+    static boolean matches(ItemStack item, Material type, Component name) {
+        return item != null && item.getType() == type && isArtifact(item) && name.equals(item.getItemMeta().itemName());
     }
 
     static boolean isArtifact(ItemStack item) {
@@ -253,7 +311,7 @@ final class Artifacts implements TabExecutor, Listener {
             if (item.isEmpty() || !item.getPersistentDataContainer().has(KEY, PersistentDataType.BOOLEAN)
                     || Blessings.active(item) || Blessings.certificate(item) || Drill.depth(item) >= 0) continue;
             Component name = item.getItemMeta().itemName();
-            if (name == null) continue;
+            if (name == null || SCYTHE_NAME.equals(name)) continue;
             Announcements.broadcast(Component.empty().append(name)
                     .append(Component.text(" was dropped by death!", NamedTextColor.DARK_GRAY)));
         }
@@ -285,6 +343,10 @@ final class Artifacts implements TabExecutor, Listener {
         if (lore != null) {
             for (int i = 0; i < lore.size(); i++) {
                 if (lore.get(i) instanceof TextComponent line && line.content().equals("ARTIFACT")) {
+                    // Old scrap conversions placed the hoe's original lore before the label.
+                    if (SCYTHE_NAME.equals(meta.itemName()) && i > 0 && !updated.getFirst().equals(lore.getFirst())) {
+                        updated.addAll(lore.subList(0, i));
+                    }
                     updated.addAll(lore.subList(i + 1, lore.size()));
                     break;
                 }
@@ -293,9 +355,11 @@ final class Artifacts implements TabExecutor, Listener {
         var templateMeta = template.getItemMeta();
         Component name = templateMeta.itemName();
         boolean needsUnbreakable = templateMeta.isUnbreakable() && !meta.isUnbreakable();
+        boolean enchantsChanged = SCYTHE_NAME.equals(name) && updateScytheEnchants(meta);
+        if (AreaDrill.NAME.equals(name)) enchantsChanged = AreaDrill.stripForbidden(meta);
         if (isActive(template) && !isActive(item)) {
             meta.getPersistentDataContainer().set(ACTIVE, PersistentDataType.BOOLEAN, true);
-        } else if (!needsUnbreakable && marked && updated.equals(lore) && name.equals(meta.itemName())) return false;
+        } else if (!enchantsChanged && !needsUnbreakable && marked && updated.equals(lore) && name.equals(meta.itemName())) return false;
         if (needsUnbreakable) meta.setUnbreakable(true);
         meta.itemName(name);
         meta.lore(updated);

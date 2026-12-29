@@ -6,7 +6,9 @@ import java.util.Map;
 import java.util.Objects;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
+import org.bukkit.Location;
 import org.bukkit.NamespacedKey;
+import org.bukkit.block.EnderChest;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -33,13 +35,21 @@ final class EnderChests implements Listener {
         if (event.getInventory().getType() != InventoryType.ENDER_CHEST
                 || !(event.getPlayer() instanceof Player player)
                 || !event.getInventory().equals(player.getEnderChest())) return;
+        // Paper clears the active block when the vanilla opening is cancelled.
+        Location location = event.getInventory().getLocation();
         event.setCancelled(true);
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (!player.isOnline() || player.isDead() || sessions.containsKey(player)) return;
             var type = player.getOpenInventory().getType();
             if (type != InventoryType.CRAFTING && type != InventoryType.CREATIVE) return;
             Session session = new Session(player);
-            if (player.openInventory(session.view) != null) sessions.put(player, session);
+            if (player.openInventory(session.view) == null) return;
+            sessions.put(player, session);
+            if (location != null && location.isChunkLoaded()
+                    && location.getBlock().getState() instanceof EnderChest chest) {
+                session.lid = location;
+                chest.open();
+            }
         });
     }
 
@@ -49,7 +59,15 @@ final class EnderChests implements Listener {
         Session session = sessions.get(player);
         if (session != null && session.view.equals(event.getInventory())) {
             sessions.remove(player);
+            releaseLid(session.lid);
             session.sync();
+        }
+    }
+
+    private void releaseLid(Location location) {
+        if (location == null || sessions.values().stream().anyMatch(s -> location.equals(s.lid))) return;
+        if (location.isChunkLoaded() && location.getBlock().getState() instanceof EnderChest chest) {
+            chest.close();
         }
     }
 
@@ -60,13 +78,17 @@ final class EnderChests implements Listener {
     void shutdown() {
         tick();
         for (Player player : java.util.List.copyOf(sessions.keySet())) player.closeInventory();
-        sessions.clear();
+        // Close events may no longer be registered during plugin disable.
+        for (Player player : java.util.List.copyOf(sessions.keySet())) {
+            releaseLid(sessions.remove(player).lid);
+        }
     }
 
     private final class Session {
         final Player player;
         final Inventory original;
         final Inventory view;
+        Location lid;
         ItemStack[] previous;
 
         Session(Player player) {

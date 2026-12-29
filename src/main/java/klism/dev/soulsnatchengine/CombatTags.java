@@ -69,6 +69,10 @@ final class CombatTags implements Listener {
         }
     }
 
+    void tag(Player player) {
+        tag(player, SECONDS);
+    }
+
     void tag(Player player, int seconds) {
         UUID id = player.getUniqueId();
         exiting.remove(id);
@@ -158,6 +162,7 @@ final class CombatTags implements Listener {
     }
 
     private Component heldStatus(Player player, org.bukkit.inventory.ItemStack item) {
+        if (MythicalStew.matches(item)) return MythicalStew.COOLDOWN.timer(player);
         if (StaffOfHeaven.isStaff(item)) return StaffOfHeaven.COOLDOWN.timer(player);
         if (Shovelry.isShovel(item)) return Shovelry.COOLDOWN.timer(player);
         if (XvbfBlade.isBlade(item)) return XvbfBlade.COOLDOWN.timer(player);

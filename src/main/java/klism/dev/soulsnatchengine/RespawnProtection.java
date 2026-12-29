@@ -21,7 +21,6 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
-import org.bukkit.scoreboard.Team;
 
 final class RespawnProtection implements Listener {
     private static final int INVINCIBLE = 60 * 20;
@@ -136,12 +135,8 @@ final class RespawnProtection implements Listener {
         if (safe > 0) bar = bar.append(divider).append(Component.text("INVINCIBLE " + safe + "s", NamedTextColor.GRAY));
         if (peaceful > 0) bar = bar.append(divider).append(Component.text(
                 "PACIFIED " + CombatTags.clock(peaceful), NamedTextColor.GRAY));
-        Team team = player.getScoreboard().getEntryTeam(player.getName());
-        if (team != null) {
-            Component suffix = grace > 0 ? Component.text(" NO-PVP", NamedTextColor.RED)
-                    : peaceful > 0 ? Component.text(" PACIFIED", NamedTextColor.GRAY) : Component.empty();
-            if (!team.suffix().equals(suffix)) team.suffix(suffix);
-        }
+        souls.suffix(player, grace > 0 ? Component.text(" NO-PVP", NamedTextColor.RED)
+                : peaceful > 0 ? Component.text(" PACIFIED", NamedTextColor.GRAY) : Component.empty());
         return bar;
     }
 

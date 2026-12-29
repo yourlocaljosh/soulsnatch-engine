@@ -38,7 +38,9 @@ public final class SoulsnatchEngine extends JavaPlugin {
         Souls souls = new Souls(store, kits);
         ring = new RenionRing(this, souls);
         getServer().getPluginManager().registerEvents(ring, this);
-        staff = new StaffOfHeaven();
+        HillProtection hillProtection = new HillProtection();
+        getServer().getPluginManager().registerEvents(hillProtection, this);
+        staff = new StaffOfHeaven(hillProtection);
         bodies = new LogoutBodies(this, souls, staff);
         Blessings blessings = new Blessings(bodies);
         Artifacts artifacts = new Artifacts(store);
@@ -50,6 +52,9 @@ public final class SoulsnatchEngine extends JavaPlugin {
         getCommand("stock").setExecutor(artifacts);
         getCommand("soulgive").setExecutor(artifacts);
         getServer().getPluginManager().registerEvents(artifacts, this);
+        getServer().getPluginManager().registerEvents(new MythicalStew(), this);
+        getServer().getPluginManager().registerEvents(new AreaDrill(locks), this);
+        getServer().getPluginManager().registerEvents(new LavaStrider(), this);
         getServer().getPluginManager().registerEvents(new ArrowDeflectCharm(), this);
         getServer().getPluginManager().registerEvents(new Shovelry(locks), this);
         getServer().getPluginManager().registerEvents(staff, this);
@@ -69,6 +74,9 @@ public final class SoulsnatchEngine extends JavaPlugin {
         urns = new SoulUrns(this, souls, artifacts);
         CombatTags tags = new CombatTags(souls, bodies, protection, urns, shrines, comboSword);
         souls.start(tags);
+        hill = new RulerOfTheHill(this, souls, tags, hillProtection);
+        getCommand("koth").setExecutor(hill);
+        getServer().getPluginManager().registerEvents(hill, this);
         getCommand("urn").setExecutor(urns);
         getServer().getPluginManager().registerEvents(urns, this);
         getServer().getScheduler().runTaskTimer(this, urns::tick, 1, 1);
@@ -97,12 +105,14 @@ public final class SoulsnatchEngine extends JavaPlugin {
             shield.tick();
             shrineSetup.tick();
             tags.tick();
+            hill.tick();
             bodies.tick();
         }, 1, 1);
     }
 
     @Override
     public void onDisable() {
+        if (hill != null) hill.close();
         if (enderChests != null) enderChests.shutdown();
         if (shrines != null) shrines.close();
         if (staff != null) staff.close();
@@ -122,6 +132,7 @@ public final class SoulsnatchEngine extends JavaPlugin {
     }
 
     private StaffOfHeaven staff;
+    private RulerOfTheHill hill;
     private XvbfBlade blade;
     private RenionRing ring;
     private Shrines shrines;

@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.Stream;
 import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
 import org.bukkit.Tag;
@@ -21,7 +22,6 @@ final class UrnRewards {
     private record Gear(Material material, String name, Map<Enchantment, Integer> enchants) {
         ItemStack create() {
             ItemStack item = ItemStack.of(material);
-            if (material == Material.DIAMOND_HOE) return Artifacts.scythe(item);
             item.addEnchantments(enchants);
             item.addEnchantment(UNBREAKING, 3);
             if (material != Material.BOW) item.addEnchantment(MENDING, 1);
@@ -41,8 +41,10 @@ final class UrnRewards {
             new Gear(Material.CROSSBOW, "Crossbow", Map.of(QUICK_CHARGE, 3, MULTISHOT, 1)),
             new Gear(Material.TRIDENT, "Trident", Map.of(IMPALING, 5, LOYALTY, 3, CHANNELING, 1)),
             new Gear(Material.DIAMOND_PICKAXE, "Diamond Pickaxe", Map.of(EFFICIENCY, 5, SILK_TOUCH, 1)),
-            new Gear(Material.DIAMOND_HOE, "Klism's Scythe", Map.of()),
             new Gear(Material.SHIELD, "Shield", Map.of()));
+
+    private static final List<Gear> SCRAP_UPGRADES = Stream.concat(GEAR.stream(),
+            Stream.of(new Gear(Material.DIAMOND_SHOVEL, "Diamond Shovel", Map.of(EFFICIENCY, 5)))).toList();
 
     private static Material equivalent(Material type) {
         if (Tag.ITEMS_PICKAXES.isTagged(type)) return Material.DIAMOND_PICKAXE;
@@ -57,13 +59,15 @@ final class UrnRewards {
 
     static ItemStack upgrade(ItemStack input) {
         Material type = equivalent(input.getType());
-        for (Gear gear : GEAR) {
+        if (type == Material.DIAMOND_HOE) return Artifacts.isArtifact(input) ? null : Artifacts.scythe(input.clone());
+        for (Gear gear : SCRAP_UPGRADES) {
             if (gear.material() != type) continue;
             ItemStack result = input.clone();
-            if (type == Material.DIAMOND_HOE) return Artifacts.isArtifact(input) ? null : Artifacts.scythe(result);
+            boolean drill = AreaDrill.matches(input);
             if (type == Material.DIAMOND_PICKAXE) result.removeEnchantment(FORTUNE);
             RestrictedItems.capProtection(result);
             gear.create().getEnchantments().forEach((enchant, level) -> {
+                if (drill && AreaDrill.forbidden(enchant)) return;
                 if (result.getEnchantmentLevel(enchant) >= level) return;
                 boolean conflict = result.getEnchantments().keySet().stream()
                         .anyMatch(existing -> !existing.equals(enchant) && enchant.conflictsWith(existing));

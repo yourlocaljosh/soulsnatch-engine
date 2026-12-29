@@ -7,6 +7,13 @@ import org.bukkit.block.Block;
 import org.bukkit.entity.Player;
 
 final class ArtifactBlocks {
+    // Protection checks for remote abilities must not trigger the held tool.
+    static final class AbilityBreak extends org.bukkit.event.block.BlockBreakEvent {
+        AbilityBreak(Block block, Player player) {
+            super(block, player);
+        }
+    }
+
     static boolean protectedAt(Player player, Block block) {
         World world = block.getWorld();
         if (!world.getWorldBorder().isInside(block.getLocation())) return true;

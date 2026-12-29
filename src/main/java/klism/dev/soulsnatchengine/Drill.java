@@ -136,7 +136,7 @@ final class Drill implements Listener {
             Material type = block.getType();
             if (type.isAir() || block.isLiquid()) continue;
             if (type.getHardness() < 0 || locks.locked(block) || ArtifactBlocks.protectedAt(player, block)) break;
-            BlockBreakEvent event = new BlockBreakEvent(block, player);
+            BlockBreakEvent event = new ArtifactBlocks.AbilityBreak(block, player);
             if (!event.callEvent() || type != block.getType() || locks.locked(block)) break;
             if (event.isDropItems()) {
                 if (!block.breakNaturally(bore.pick, true, false)) break;

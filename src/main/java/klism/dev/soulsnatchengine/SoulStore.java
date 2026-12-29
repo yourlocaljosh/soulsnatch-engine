@@ -67,6 +67,7 @@ final class SoulStore implements AutoCloseable {
         return stocks.computeIfAbsent(id, key -> new Stock(switch (key) {
             case "certificate_of_blessing" -> 999;
             case Artifacts.SCYTHE -> 9999;
+            case AreaDrill.ID -> 3;
             default -> 1;
         }, 0));
     }

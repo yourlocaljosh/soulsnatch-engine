@@ -26,6 +26,12 @@ import static net.kyori.adventure.text.format.NamedTextColor.*;
 import static net.kyori.adventure.text.format.TextDecoration.*;
 
 final class StaffOfHeaven implements Listener {
+    private final HillProtection hill;
+
+    StaffOfHeaven(HillProtection hill) {
+        this.hill = hill;
+    }
+
     private static final NamespacedKey KEY = new NamespacedKey("soulsnatch-engine", "staff_of_heaven");
     static final AbilityCooldown COOLDOWN = new AbilityCooldown(KEY, "Staff of Heaven", Duration.ofSeconds(210));
     private static final int DURATION = 20 * 20;
@@ -102,6 +108,7 @@ final class StaffOfHeaven implements Listener {
     }
 
     private void cover(Player player, Block block) {
+        if (hill.inside(block)) return;
         Cloud cloud = clouds.get(block);
         if (cloud != null && block.getType() == Material.SNOW_BLOCK) {
             // Overlapping platforms share the first snapshot until the last one expires.
