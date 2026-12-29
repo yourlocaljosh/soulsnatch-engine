@@ -4,6 +4,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 
 public final class SoulsnatchEngine extends JavaPlugin {
     private final ExtendedPotions potions = new ExtendedPotions();
+    private EnderChests enderChests;
 
     @Override
     public void onEnable() {
@@ -16,6 +17,9 @@ public final class SoulsnatchEngine extends JavaPlugin {
         potions.register(this);
         RestrictedItems restrictions = new RestrictedItems();
         getServer().getPluginManager().registerEvents(restrictions, this);
+        getServer().getPluginManager().registerEvents(new CropBonemeal(), this);
+        enderChests = new EnderChests(this);
+        getServer().getPluginManager().registerEvents(enderChests, this);
         getServer().getOnlinePlayers().forEach(restrictions::checkInventory);
         ToulAbility bells = new ToulAbility(this);
         getServer().getPluginManager().registerEvents(bells, this);
@@ -74,6 +78,7 @@ public final class SoulsnatchEngine extends JavaPlugin {
         getCommand("bookofdeath").setExecutor(book);
         getCommand("kit").setExecutor(kits);
         for (String name : java.util.List.of("touls", "bouls", "logtouls", "gettouls", "dailytoul", "soulstats",
+                "decaysouls", "soulfloor",
                 "forfeitgrace", "modifysouls", "resetkitcooldown", "removepacified", "removeinvincibility")) {
             getCommand(name).setExecutor(souls);
         }
@@ -83,6 +88,7 @@ public final class SoulsnatchEngine extends JavaPlugin {
         getServer().getPluginManager().registerEvents(bodies, this);
         getServer().getScheduler().runTaskTimer(this, () -> {
             staff.tick();
+            enderChests.tick();
             jane.tick();
             blade.tick();
             axe.tick();
@@ -97,6 +103,7 @@ public final class SoulsnatchEngine extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (enderChests != null) enderChests.shutdown();
         if (shrines != null) shrines.close();
         if (staff != null) staff.close();
         potions.close();

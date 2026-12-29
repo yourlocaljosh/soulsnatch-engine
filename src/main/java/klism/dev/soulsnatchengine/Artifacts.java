@@ -37,7 +37,9 @@ final class Artifacts implements TabExecutor, Listener {
     private static final NamespacedKey ACTIVE = new NamespacedKey("soulsnatch-engine", "active");
     private static final Component LABEL = Component.text("ARTIFACT", NamedTextColor.DARK_RED, TextDecoration.BOLD)
             .decoration(TextDecoration.ITALIC, false);
+    static final String SCYTHE = "klisms_scythe";
     private static final Map<String, Supplier<ItemStack>> ITEMS = Map.ofEntries(
+            Map.entry(SCYTHE, () -> scythe(ItemStack.of(Material.DIAMOND_HOE))),
             Map.entry("arrow_deflect_charm", ArrowDeflectCharm::create),
             Map.entry("selettolens_combo_sword", ComboSword::create),
             Map.entry("souris_shovel", Shovelry::create),
@@ -49,6 +51,22 @@ final class Artifacts implements TabExecutor, Listener {
             Map.entry("certificate_of_blessing", Blessings::certificate),
             Map.entry("attaxolotl_shield", AttaxolotlShield::create));
     static final List<String> IDS = ITEMS.keySet().stream().sorted().toList();
+    static final List<String> URN_IDS = IDS.stream().filter(id -> !SCYTHE.equals(id)).toList();
+
+    static ItemStack scythe(ItemStack item) {
+        item.removeEnchantment(org.bukkit.enchantments.Enchantment.SILK_TOUCH);
+        item.addUnsafeEnchantment(org.bukkit.enchantments.Enchantment.EFFICIENCY, 6);
+        item.addUnsafeEnchantment(org.bukkit.enchantments.Enchantment.FORTUNE, 7);
+        item.editMeta(meta -> {
+            meta.displayName(null);
+            meta.itemName(Component.text("Klism's Scythe", NamedTextColor.DARK_PURPLE, TextDecoration.BOLD));
+        });
+        return mark(item);
+    }
+
+    static boolean isArtifact(ItemStack item) {
+        return item.getPersistentDataContainer().has(KEY, PersistentDataType.BOOLEAN);
+    }
     private final SoulStore store;
     private final StockMenu menu = new StockMenu();
 
@@ -138,7 +156,7 @@ final class Artifacts implements TabExecutor, Listener {
             menu.refresh(reservedId);
             return new Reward(reward, 0);
         }
-        var available = IDS.stream().filter(id -> store.stock(id).available() > 0).toList();
+        var available = URN_IDS.stream().filter(id -> store.stock(id).available() > 0).toList();
         if (available.isEmpty()) return null;
         boolean bonus = available.equals(List.of("certificate_of_blessing"));
         var random = ThreadLocalRandom.current();

@@ -41,6 +41,11 @@ final class Kits implements TabExecutor {
                 new Kit("Lock", new NamespacedKey(plugin, "kit_lock"), Duration.ofHours(120),
                         () -> new ItemStack[]{ItemStack.of(Material.BARREL),
                                 ItemStack.of(Material.WITHER_SKELETON_SKULL)}, 0),
+                new Kit("Farm", new NamespacedKey(plugin, "kit_farm"), Duration.ofHours(24),
+                        () -> new ItemStack[]{ItemStack.of(Material.SHEEP_SPAWN_EGG, 2),
+                                ItemStack.of(Material.COW_SPAWN_EGG, 2),
+                                ItemStack.of(Material.PIG_SPAWN_EGG, 2),
+                                ItemStack.of(Material.SUGAR_CANE)}, 0),
                 new Kit("Grind", grindKey, Duration.ofHours(1),
                         Kits::grind, 18_020));
     }

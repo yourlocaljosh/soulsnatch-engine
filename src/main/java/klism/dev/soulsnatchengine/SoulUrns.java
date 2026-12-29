@@ -14,6 +14,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import org.bukkit.entity.*;
 import org.bukkit.event.*;
 import org.bukkit.event.entity.PlayerDeathEvent;
+import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.inventory.*;
 import org.bukkit.event.player.*;
 import org.bukkit.event.world.ChunkUnloadEvent;
@@ -313,7 +314,7 @@ final class SoulUrns implements Listener, TabExecutor {
         if (kind == Kind.ARTIFACT) {
             if (args.length != 4) return false;
             artifact = args[3].toLowerCase(Locale.ROOT);
-            if (!Artifacts.IDS.contains(artifact)) {
+            if (!Artifacts.URN_IDS.contains(artifact)) {
                 sender.sendMessage("Unknown artifact.");
                 return true;
             }
@@ -349,7 +350,7 @@ final class SoulUrns implements Listener, TabExecutor {
                         .filter(i -> sites[i] != null).mapToObj(Integer::toString).toList()
                 : args.length == 3 && args[0].equalsIgnoreCase("spawn") ? List.of("soul", "gear", "artifact")
                 : args.length == 4 && args[0].equalsIgnoreCase("spawn") && args[2].equalsIgnoreCase("artifact")
-                        ? Artifacts.IDS : List.of();
+                        ? Artifacts.URN_IDS : List.of();
         return choices.stream().filter(s -> s.startsWith(args[args.length - 1].toLowerCase(Locale.ROOT))).toList();
     }
 
@@ -438,6 +439,13 @@ final class SoulUrns implements Listener, TabExecutor {
         return System.currentTimeMillis() >= urn.expiresAt;
     }
 
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void pearl(ProjectileLaunchEvent event) {
+        if (event.getEntity() instanceof EnderPearl pearl && pearl.getShooter() instanceof Player player) {
+            drop(player);
+        }
+    }
+
     // Portal and ordinary teleports have separate event handlers. Remember the
     // source, but only release the urn once the world change succeeds.
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -447,6 +455,11 @@ final class SoulUrns implements Listener, TabExecutor {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void teleport(PlayerTeleportEvent event) {
+        // The player may have picked up an urn while a pearl was in flight or in stasis.
+        if (event.getCause() == PlayerTeleportEvent.TeleportCause.ENDER_PEARL) {
+            drop(event.getPlayer(), event.getFrom());
+            return;
+        }
         Urn urn = carried.get(event.getPlayer().getUniqueId());
         if (urn != null) urn.departure = event.getFrom().clone();
     }

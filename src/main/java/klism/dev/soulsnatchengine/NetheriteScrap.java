@@ -18,6 +18,8 @@ import static net.kyori.adventure.text.Component.text;
 import static net.kyori.adventure.text.format.NamedTextColor.GREEN;
 
 final class NetheriteScrap implements Listener {
+    private static final int XP_COST = 550;
+    private static final int DISPLAY_LEVELS = 20;
     private final SoulsnatchEngine plugin;
     private final Kits kits;
     private final Map<UUID, Integer> confirmations = new HashMap<>();
@@ -67,12 +69,43 @@ final class NetheriteScrap implements Listener {
         event.setResult(result);
         var view = event.getView();
         view.setRepairItemCountCost(1);
-        view.setRepairCost(30);
+        view.setRepairCost(DISPLAY_LEVELS);
         // The vanilla invalid-combination branch overwrites the cost after this event.
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (view.getPlayer().getOpenInventory() != view || !result.equals(inventory.getResult())) return;
             view.setRepairItemCountCost(1);
-            view.setRepairCost(30);
+            view.setRepairCost(DISPLAY_LEVELS);
         });
+    }
+
+    // Vanilla deducts levels, whose point value depends on the starting level.
+    @EventHandler(priority = org.bukkit.event.EventPriority.HIGHEST, ignoreCancelled = true)
+    public void take(org.bukkit.event.inventory.InventoryClickEvent event) {
+        if (event.getRawSlot() != 2 || !(event.getInventory() instanceof org.bukkit.inventory.AnvilInventory anvil)
+                || !(event.getWhoClicked() instanceof Player player)) return;
+        ItemStack scrap = anvil.getSecondItem();
+        ItemStack gear = anvil.getFirstItem();
+        if (scrap == null || scrap.getType() != Material.NETHERITE_SCRAP || gear == null || gear.getAmount() != 1) return;
+        event.setCancelled(true);
+        ItemStack result = UrnRewards.upgrade(gear);
+        if (result == null || !result.equals(event.getCurrentItem())) return;
+        boolean creative = player.getGameMode() == org.bukkit.GameMode.CREATIVE;
+        int xp = player.calculateTotalExperiencePoints();
+        if (!creative && xp < XP_COST) return;
+        int slot = switch (event.getClick()) {
+            case SHIFT_LEFT, SHIFT_RIGHT -> player.getInventory().firstEmpty();
+            case NUMBER_KEY -> event.getHotbarButton();
+            case SWAP_OFFHAND -> 40;
+            case LEFT, RIGHT -> -2;
+            default -> -1;
+        };
+        if (slot == -1 || (slot == -2 ? !event.getCursor().isEmpty() : player.getInventory().getItem(slot) != null)) return;
+        anvil.setFirstItem(null);
+        anvil.setSecondItem(scrap.getAmount() == 1 ? null : scrap.clone().subtract());
+        anvil.setResult(null);
+        if (!creative) player.setExperienceLevelAndProgress(xp - XP_COST);
+        if (slot == -2) player.setItemOnCursor(result);
+        else player.getInventory().setItem(slot, result);
+        player.playSound(player.getLocation(), org.bukkit.Sound.BLOCK_ANVIL_USE, 1, 1);
     }
 }

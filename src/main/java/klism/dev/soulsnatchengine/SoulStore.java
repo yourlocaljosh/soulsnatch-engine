@@ -9,7 +9,7 @@ final class SoulStore implements AutoCloseable {
         final UUID id;
         String name;
         int souls = 10, kills, deaths, daily;
-        long gained, lost;
+        long gained, lost, decayed;
         int pacifiedTicks, invincibleTicks, graceTicks, regenTicks;
         boolean rewardDue, resetKits;
 
@@ -24,6 +24,22 @@ final class SoulStore implements AutoCloseable {
     record Kill(String victim, String killer, int loss, boolean snatch, long killedAt) {}
 
     final Map<UUID, Account> players = new HashMap<>();
+    private int soulFloor = 10;
+
+    int soulFloor() {
+        return soulFloor;
+    }
+
+    void setSoulFloor(int floor) {
+        if (floor < 0) throw new IllegalArgumentException("Negative soul floor");
+        try (var update = db.prepareStatement("INSERT OR REPLACE INTO settings (key, value) VALUES ('soulFloor', ?)")) {
+            update.setInt(1, floor);
+            update.executeUpdate();
+            soulFloor = floor;
+        } catch (SQLException error) {
+            throw new IllegalStateException("Cannot save soul floor", error);
+        }
+    }
     record BarrelPos(UUID world, int x, int y, int z) {
         String coordinates() {
             return x + " " + y + " " + z;
@@ -50,6 +66,7 @@ final class SoulStore implements AutoCloseable {
     Stock stock(String id) {
         return stocks.computeIfAbsent(id, key -> new Stock(switch (key) {
             case "certificate_of_blessing" -> 999;
+            case Artifacts.SCYTHE -> 9999;
             default -> 1;
         }, 0));
     }
@@ -208,6 +225,17 @@ final class SoulStore implements AutoCloseable {
                 db.commit();
                 db.setAutoCommit(true);
             }
+            if (version < 7) {
+                db.setAutoCommit(false);
+                sql.executeUpdate("ALTER TABLE players ADD COLUMN decayed INTEGER NOT NULL DEFAULT 0");
+                sql.executeUpdate("CREATE TABLE settings (key TEXT PRIMARY KEY, value INTEGER NOT NULL)");
+                sql.execute("PRAGMA user_version = 7");
+                db.commit();
+                db.setAutoCommit(true);
+            }
+            try (var rows = sql.executeQuery("SELECT value FROM settings WHERE key = 'soulFloor'")) {
+                if (rows.next()) soulFloor = rows.getInt(1);
+            }
             sql.executeUpdate("""
                 CREATE TABLE IF NOT EXISTS artifact_stock (
                     id TEXT PRIMARY KEY, total INTEGER NOT NULL, issued INTEGER NOT NULL)
@@ -221,6 +249,7 @@ final class SoulStore implements AutoCloseable {
                     a.souls = rows.getInt("souls");
                     a.gained = rows.getLong("gained");
                     a.lost = rows.getLong("lost");
+                    a.decayed = rows.getLong("decayed");
                     a.kills = rows.getInt("kills");
                     a.deaths = rows.getInt("deaths");
                     a.daily = rows.getInt("daily");
@@ -293,7 +322,7 @@ final class SoulStore implements AutoCloseable {
         try {
             db.setAutoCommit(false);
             try (PreparedStatement update = db.prepareStatement(
-                    "INSERT OR REPLACE INTO players VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)")) {
+                    "INSERT OR REPLACE INTO players VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)")) {
                 for (Account a : accounts) {
                     update.setString(1, a.id.toString());
                     update.setString(2, a.name);
@@ -309,6 +338,7 @@ final class SoulStore implements AutoCloseable {
                     update.setBoolean(12, a.resetKits);
                     update.setInt(13, a.invincibleTicks);
                     update.setInt(14, a.graceTicks);
+                    update.setLong(15, a.decayed);
                     update.addBatch();
                 }
                 update.executeBatch();

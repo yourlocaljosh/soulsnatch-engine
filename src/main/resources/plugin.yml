@@ -29,7 +29,7 @@ commands:
     permission: soulsnatch.stock
   soulgive:
     description: Give yourself a custom item for debugging
-    usage: /soulgive <certificate_of_blessing|attaxolotl_shield|drill|arrow_deflect_charm|renion_ring|selettolens_combo_sword|jane|vincents_sword|souris_shovel|junipers_axe|staff_of_heaven>
+    usage: /soulgive <certificate_of_blessing|attaxolotl_shield|drill|arrow_deflect_charm|renion_ring|selettolens_combo_sword|jane|vincents_sword|souris_shovel|junipers_axe|staff_of_heaven|klisms_scythe>
     permission: soulsnatch.soulgive
   urn:
     description: Locate active urns, check the next spawn or manage urns
@@ -52,13 +52,21 @@ commands:
     permission: soulsnatch.resetkitcooldown
   kit:
     description: List kits or claim a kit
-    usage: /kit [sotw|lock|grind]
+    usage: /kit [sotw|lock|farm|grind]
   touls:
     description: Show the top ten soul balances
   gettouls:
     description: Broadcast the top ten soul balances to Minecraft and DiscordSRV
     usage: /gettouls
     permission: soulsnatch.gettouls
+  decaysouls:
+    description: Remove 10% of each player's souls above the soul floor, rounded up
+    usage: /decaysouls
+    permission: soulsnatch.decaysouls
+  soulfloor:
+    description: Set the soul floor for decay and regeneration
+    usage: /soulfloor <integer>
+    permission: soulsnatch.soulfloor
   dailytoul:
     description: Adjust a player's Daily Toul count
     usage: /dailytoul <player> <add|set> <integer>
@@ -99,4 +107,8 @@ permissions:
   soulsnatch.gettouls:
     default: op
   soulsnatch.dailytoul:
+    default: op
+  soulsnatch.decaysouls:
+    default: op
+  soulsnatch.soulfloor:
     default: op

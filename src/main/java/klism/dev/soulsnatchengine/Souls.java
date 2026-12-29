@@ -221,7 +221,7 @@ final class Souls implements Listener, CommandExecutor {
             updateBelowName(player, health);
         }
         boolean restored = a.regenTicks > 0 && --a.regenTicks == 0;
-        if (restored) a.souls = 10;
+        if (restored) a.souls = store.soulFloor();
         if (graceEnded || restored || protectionEnded || invincibilityEnded) store.save(List.of(a), null);
         if (restored) refresh();
     }
@@ -392,6 +392,34 @@ final class Souls implements Listener, CommandExecutor {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         switch (command.getName()) {
+            case "soulfloor" -> {
+                if (args.length != 1) return false;
+                int floor;
+                try {
+                    floor = Integer.parseInt(args[0]);
+                    if (floor < 0) throw new NumberFormatException();
+                } catch (NumberFormatException invalid) {
+                    sender.sendMessage(text("Use a soul floor from 0 to 2147483647.", RED));
+                    return true;
+                }
+                store.setSoulFloor(floor);
+                sender.sendMessage(text("Soul floor set to " + floor + ".", GREEN));
+            }
+            case "decaysouls" -> {
+                if (args.length != 0) return false;
+                int floor = store.soulFloor();
+                var affected = store.players.values().stream().filter(a -> a.souls > floor).toList();
+                for (Account account : affected) {
+                    int decay = Math.ceilDiv(account.souls - floor, 10);
+                    setBalance(account, account.souls - decay);
+                    account.decayed += decay;
+                }
+                if (!affected.isEmpty()) {
+                    store.save(affected, null);
+                    refresh();
+                }
+                Announcements.broadcast(text("Souls have decayed!"));
+            }
             case "forfeitgrace" -> {
                 if (args.length != 0 || !(sender instanceof Player player)) return false;
                 Account a = store.players.get(player.getUniqueId());
@@ -532,6 +560,7 @@ final class Souls implements Listener, CommandExecutor {
                 }
                 sender.sendMessage(Component.empty().append(text(a.name + " Soul Statistics", DARK_AQUA))
                         .append(text("\nLifetime Souls Gained: " + a.gained + "\nLifetime Souls Lost: " + a.lost
+                                + "\nDecayed Souls: " + a.decayed
                                 + "\nSouls: " + a.souls + "\nDaily Touls: " + a.daily
                                 + "\nKills: " + a.kills + "\nDeaths: " + a.deaths)));
             }
