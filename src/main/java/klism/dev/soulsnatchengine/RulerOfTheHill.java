@@ -26,10 +26,12 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 
 import static klism.dev.soulsnatchengine.HillCapture.TITLE;
 import static net.kyori.adventure.text.Component.text;
+import static net.kyori.adventure.text.format.NamedTextColor.GRAY;
 
 final class RulerOfTheHill implements TabExecutor, Listener {
     private static final String ADMIN = "soulsnatch.koth";
-    private static final Component IDLE = text("No ongoing ").append(HillCapture.NAME).append(text(" event!"));
+    private static final Component IDLE = text("No ongoing ", GRAY).append(HillCapture.NAME).append(text(" event!", GRAY));
+    private static final Component UNCLAIMED = Component.empty().append(TITLE).append(text(" is currently unclaimed!", GRAY));
     private final Souls souls;
     private final CombatTags tags;
     private final File file;
@@ -73,8 +75,7 @@ final class RulerOfTheHill implements TabExecutor, Listener {
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         if (args.length == 0) {
-            sender.sendMessage(!running ? IDLE : capture == null ? Component.empty().append(TITLE).append(text(" is currently unclaimed!"))
-                    : capture.info(System.nanoTime()));
+            sender.sendMessage(!running ? IDLE : capture == null ? UNCLAIMED : capture.info(System.nanoTime()));
             return true;
         }
         if (!sender.hasPermission(ADMIN)) {

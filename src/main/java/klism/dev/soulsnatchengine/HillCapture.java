@@ -38,11 +38,14 @@ final class HillCapture {
     }
 
     Component status(int seconds) {
-        return text(name + " capping " + CombatTags.clock(seconds));
+        return text(name, NamedTextColor.RED)
+                .append(text(" capping ", NamedTextColor.WHITE))
+                .append(text(CombatTags.clock(seconds), NamedTextColor.GREEN));
     }
 
     Component info(long now) {
-        return text(name + " is " + CombatTags.clock(remaining(now)) + " away from claiming ").append(TITLE);
+        return text(name + " is " + CombatTags.clock(remaining(now)) + " away from claiming ", NamedTextColor.GRAY)
+                .append(TITLE);
     }
 
     boolean advance(int seconds, Consumer<Component> announce) {
