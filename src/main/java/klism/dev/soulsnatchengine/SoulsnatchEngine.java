@@ -74,7 +74,7 @@ public final class SoulsnatchEngine extends JavaPlugin {
         urns = new SoulUrns(this, souls, artifacts);
         CombatTags tags = new CombatTags(souls, bodies, protection, urns, shrines, comboSword);
         souls.start(tags);
-        hill = new RulerOfTheHill(this, souls, tags, hillProtection);
+        hill = new RulerOfTheHill(this, souls, tags, hillProtection, bodies);
         getCommand("koth").setExecutor(hill);
         getServer().getPluginManager().registerEvents(hill, this);
         getCommand("urn").setExecutor(urns);
@@ -132,6 +132,10 @@ public final class SoulsnatchEngine extends JavaPlugin {
     }
 
     private StaffOfHeaven staff;
+    void hillBodyDeath(java.util.UUID owner, org.bukkit.Location at) {
+        hill.recordDeath(owner, at);
+    }
+
     private RulerOfTheHill hill;
     private XvbfBlade blade;
     private RenionRing ring;

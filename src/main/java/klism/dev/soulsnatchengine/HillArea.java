@@ -43,7 +43,7 @@ record HillArea(Location center, int minX, int maxX, int minZ, int maxZ) {
                 && inRectangle(block.getX(), block.getZ());
     }
 
-    boolean nearby(Location at) {
-        return at.getWorld() == center.getWorld() && center.distanceSquared(at) <= 128 * 128;
+    boolean within(Location at, int radius) {
+        return at.getWorld() == center.getWorld() && center.distanceSquared(at) <= radius * radius;
     }
 }
