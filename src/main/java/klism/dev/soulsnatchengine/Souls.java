@@ -43,10 +43,12 @@ final class Souls implements Listener, CommandExecutor {
     private final Map<UUID, HealthDisplay> displayedHealth = new HashMap<>();
     private List<Account> ranks = List.of();
     private CombatTags tags;
+    final PlayerTeams teams;
 
     Souls(SoulStore store, Kits kits) {
         this.kits = kits;
         this.store = store;
+        teams = new PlayerTeams(SoulsnatchEngine.getPlugin(SoulsnatchEngine.class).getDataFolder(), store);
         for (Scoreboard target : boards) {
             target.registerNewObjective("souls", Criteria.DUMMY, Component.empty()).setDisplaySlot(DisplaySlot.BELOW_NAME);
         }
@@ -131,13 +133,7 @@ final class Souls implements Listener, CommandExecutor {
             row.customName(leaderboardRow(i, false));
         }
         for (Player player : Bukkit.getOnlinePlayers()) {
-            String name = player.getName();
-            for (Scoreboard target : boards) {
-                Team team = target.getTeam(name);
-                if (team == null) team = target.registerNewTeam(name);
-                team.addEntry(name);
-            }
-            updateBelowName(player);
+            syncTeam(player);
             tags.show(player);
         }
     }
@@ -145,6 +141,7 @@ final class Souls implements Listener, CommandExecutor {
     @EventHandler
     public void quit(PlayerQuitEvent event) {
         displayedHealth.remove(event.getPlayer().getUniqueId());
+        for (Scoreboard target : boards) removeEntry(target, event.getPlayer().getName());
     }
 
     void hillStatus(Component line) {
@@ -157,11 +154,28 @@ final class Souls implements Listener, CommandExecutor {
         if (!nearby && current == hillBoard) player.setScoreboard(board);
     }
 
-    void suffix(Player player, Component suffix) {
+    private void removeEntry(Scoreboard board, String name) {
+        Team previous = board.getEntryTeam(name);
+        if (previous == null) return;
+        previous.removeEntry(name);
+        if (previous.getSize() == 0) previous.unregister();
+    }
+
+    void syncTeam(Player player) {
+        String key = teams.scoreboardKey(player);
         for (Scoreboard target : boards) {
-            Team team = target.getEntryTeam(player.getName());
-            if (team != null && !team.suffix().equals(suffix)) team.suffix(suffix);
+            Team current = target.getEntryTeam(player.getName());
+            if (current != null && current.getName().equals(key)) continue;
+            removeEntry(target, player.getName());
+            Team team = target.getTeam(key);
+            if (team == null) {
+                team = target.registerNewTeam(key);
+                team.setAllowFriendlyFire(false);
+                team.setCanSeeFriendlyInvisibles(true);
+            }
+            team.addEntry(player.getName());
         }
+        updateBelowName(player);
     }
 
     private record HealthDisplay(int total, boolean absorbing) {
@@ -185,8 +199,15 @@ final class Souls implements Listener, CommandExecutor {
         if (invincibleTicks(player.getUniqueId()) > 0) {
             label = label.append(text(" (INVINCIBLE)", GRAY));
         }
+        UUID id = player.getUniqueId();
+        Component status = graceTicks(id) > 0 ? text(" NO-PVP", RED)
+                : pacifiedTicks(id) > 0 ? text(" PACIFIED", GRAY) : Component.empty();
+        boolean grouped = teams.grouped(id);
+        if (grouped) label = label.append(status);
         var format = io.papermc.paper.scoreboard.numbers.NumberFormat.fixed(label);
         for (Scoreboard target : boards) {
+            Team team = target.getEntryTeam(player.getName());
+            if (!grouped && team != null && !team.suffix().equals(status)) team.suffix(status);
             Score score = target.getObjective("souls").getScore(player.getName());
             score.setScore(count);
             score.numberFormat(format);
@@ -217,6 +238,7 @@ final class Souls implements Listener, CommandExecutor {
         if (a.pacifiedTicks == 0) RespawnProtection.clearRetaliation(player);
         a.pacifiedTicks = ticks;
         store.save(List.of(a), null);
+        updateBelowName(player);
         tags.show(player);
     }
 
@@ -249,7 +271,7 @@ final class Souls implements Listener, CommandExecutor {
         boolean protectionEnded = a.pacifiedTicks > 0 && --a.pacifiedTicks == 0;
         if (protectionEnded) RespawnProtection.clearRetaliation(player);
         HealthDisplay health = HealthDisplay.of(player);
-        if (invincibilityEnded || !health.equals(displayedHealth.get(id))) {
+        if (graceEnded || protectionEnded || invincibilityEnded || !health.equals(displayedHealth.get(id))) {
             updateBelowName(player, health);
         }
         boolean restored = a.regenTicks > 0 && --a.regenTicks == 0;
@@ -421,6 +443,13 @@ final class Souls implements Listener, CommandExecutor {
         }
     }
 
+    private String leaderboardReport(String heading) {
+        StringJoiner report = new StringJoiner("\n").add(heading);
+        if (ranks.isEmpty()) report.add("No players recorded.");
+        ranks.stream().limit(LEADERBOARD_SIZE).forEach(a -> report.add(a.name + " " + a.souls));
+        return report.toString();
+    }
+
     @Override
     public boolean onCommand(CommandSender sender, Command command, String label, String[] args) {
         switch (command.getName()) {
@@ -438,11 +467,25 @@ final class Souls implements Listener, CommandExecutor {
                 sender.sendMessage(text("Soul floor set to " + floor + ".", GREEN));
             }
             case "decaysouls" -> {
-                if (args.length != 0) return false;
+                if (args.length != 0) {
+                    if (args.length != 2 || !args[0].equalsIgnoreCase("setdecay")) return false;
+                    int percent;
+                    try {
+                        percent = Integer.parseInt(args[1]);
+                        if (percent < 0 || percent > 100) throw new NumberFormatException();
+                    } catch (NumberFormatException invalid) {
+                        sender.sendMessage(text("Use a whole percentage from 0 to 100.", RED));
+                        return true;
+                    }
+                    store.setDecayPercent(percent);
+                    sender.sendMessage(text("Soul decay set to " + percent + "%.", GREEN));
+                    return true;
+                }
                 int floor = store.soulFloor();
-                var affected = store.players.values().stream().filter(a -> a.souls > floor).toList();
+                int percent = store.decayPercent();
+                var affected = store.players.values().stream().filter(a -> percent > 0 && a.souls > floor).toList();
                 for (Account account : affected) {
-                    int decay = Math.ceilDiv(account.souls - floor, 10);
+                    int decay = (int) Math.ceilDiv((long) (account.souls - floor) * percent, 100L);
                     setBalance(account, account.souls - decay);
                     account.decayed += decay;
                 }
@@ -450,7 +493,7 @@ final class Souls implements Listener, CommandExecutor {
                     store.save(affected, null);
                     refresh();
                 }
-                Announcements.broadcast(text("Souls have decayed!"));
+                Announcements.leaderboard("Souls have decayed!\n" + leaderboardReport("NEW SOULS LEADERBOARD"));
             }
             case "forfeitgrace" -> {
                 if (args.length != 0 || !(sender instanceof Player player)) return false;
@@ -461,6 +504,7 @@ final class Souls implements Listener, CommandExecutor {
                     sender.sendMessage(text("You can forfeit grace after 10 minutes of play.", RED));
                 } else {
                     a.graceTicks = 0;
+                    updateBelowName(player);
                     store.save(List.of(a), null);
                     sender.sendMessage(text("Your grace period has ended.", RED));
                 }
@@ -519,10 +563,7 @@ final class Souls implements Listener, CommandExecutor {
             }
             case "gettouls" -> {
                 if (args.length != 0) return false;
-                StringJoiner report = new StringJoiner("\n").add(LEADERBOARD_HEADING);
-                if (ranks.isEmpty()) report.add("No players recorded.");
-                ranks.stream().limit(LEADERBOARD_SIZE).forEach(a -> report.add(a.name + " " + a.souls));
-                Announcements.broadcast(text(report.toString()));
+                Announcements.leaderboard(leaderboardReport(LEADERBOARD_HEADING));
             }
             case "dailytoul" -> {
                 if (args.length != 3) return false;

@@ -25,6 +25,17 @@ final class SoulStore implements AutoCloseable {
 
     final Map<UUID, Account> players = new HashMap<>();
     private int soulFloor = 10;
+    private int decayPercent = 10;
+
+    int decayPercent() {
+        return decayPercent;
+    }
+
+    void setDecayPercent(int percent) {
+        if (percent < 0 || percent > 100) throw new IllegalArgumentException("Invalid decay percentage");
+        saveSetting("decayPercent", percent);
+        decayPercent = percent;
+    }
 
     int soulFloor() {
         return soulFloor;
@@ -32,12 +43,17 @@ final class SoulStore implements AutoCloseable {
 
     void setSoulFloor(int floor) {
         if (floor < 0) throw new IllegalArgumentException("Negative soul floor");
-        try (var update = db.prepareStatement("INSERT OR REPLACE INTO settings (key, value) VALUES ('soulFloor', ?)")) {
-            update.setInt(1, floor);
+        saveSetting("soulFloor", floor);
+        soulFloor = floor;
+    }
+
+    private void saveSetting(String key, int value) {
+        try (var update = db.prepareStatement("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)")) {
+            update.setString(1, key);
+            update.setInt(2, value);
             update.executeUpdate();
-            soulFloor = floor;
         } catch (SQLException error) {
-            throw new IllegalStateException("Cannot save soul floor", error);
+            throw new IllegalStateException("Cannot save " + key, error);
         }
     }
     record BarrelPos(UUID world, int x, int y, int z) {
@@ -234,8 +250,16 @@ final class SoulStore implements AutoCloseable {
                 db.commit();
                 db.setAutoCommit(true);
             }
-            try (var rows = sql.executeQuery("SELECT value FROM settings WHERE key = 'soulFloor'")) {
-                if (rows.next()) soulFloor = rows.getInt(1);
+            try (var rows = sql.executeQuery("SELECT key, value FROM settings")) {
+                while (rows.next()) {
+                    long value = rows.getLong(2);
+                    switch (rows.getString(1)) {
+                        case "soulFloor" -> soulFloor = rows.getInt(2);
+                        case "decayPercent" -> {
+                            if (value >= 0 && value <= 100) decayPercent = (int) value;
+                        }
+                    }
+                }
             }
             sql.executeUpdate("""
                 CREATE TABLE IF NOT EXISTS artifact_stock (

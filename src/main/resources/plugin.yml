@@ -6,6 +6,9 @@ api-version: '26.4'
 load: POSTWORLD
 softdepend: [DiscordSRV]
 commands:
+  team:
+    description: Invite, join, view or leave a team
+    usage: /team invite <player> | /team join <player> | /team view <player> | /team leave | /team size <int>
   koth:
     description: Check or manage Ruler of the Hill
     usage: /koth | /koth setup <0-4> | /koth start | /koth stop
@@ -63,8 +66,8 @@ commands:
     usage: /gettouls
     permission: soulsnatch.gettouls
   decaysouls:
-    description: Remove 10% of each player's souls above the soul floor, rounded up
-    usage: /decaysouls
+    description: Apply decay above the soul floor and announce rankings, or set the percentage (default 10)
+    usage: /decaysouls [setdecay <0-100>]
     permission: soulsnatch.decaysouls
   soulfloor:
     description: Set the soul floor for decay and regeneration
@@ -85,6 +88,8 @@ commands:
   bookofdeath:
     description: Browse the history of player kills
 permissions:
+  soulsnatch.team.size:
+    default: op
   soulsnatch.koth:
     default: op
   soulsnatch.drillrecipe:

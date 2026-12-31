@@ -70,8 +70,18 @@ final class RenionRing implements Listener {
     // Vanilla invisibility leaves armor, held items and glowing outlines visible.
     private void hide(Player player, int ticks) {
         hidden.put(player, ticks);
-        for (Player viewer : Bukkit.getOnlinePlayers()) {
-            if (!viewer.equals(player)) viewer.hidePlayer(plugin, player);
+        for (Player viewer : Bukkit.getOnlinePlayers()) updateVisibility(viewer, player);
+    }
+
+    private void updateVisibility(Player viewer, Player player) {
+        if (viewer.equals(player)) return;
+        if (souls.teams.allied(viewer.getUniqueId(), player.getUniqueId())) viewer.showPlayer(plugin, player);
+        else viewer.hidePlayer(plugin, player);
+    }
+
+    void refreshVisibility() {
+        for (Player player : hidden.keySet()) {
+            for (Player viewer : Bukkit.getOnlinePlayers()) updateVisibility(viewer, player);
         }
     }
 
@@ -127,7 +137,7 @@ final class RenionRing implements Listener {
     @EventHandler
     public void join(PlayerJoinEvent event) {
         Player viewer = event.getPlayer();
-        for (Player player : hidden.keySet()) viewer.hidePlayer(plugin, player);
+        for (Player player : hidden.keySet()) updateVisibility(viewer, player);
         resume(viewer);
     }
 

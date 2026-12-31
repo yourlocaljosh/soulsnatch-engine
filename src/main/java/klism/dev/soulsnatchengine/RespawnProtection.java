@@ -64,7 +64,8 @@ final class RespawnProtection implements Listener {
 
     private boolean blocked(Player source, UUID target) {
         return target != null && !target.equals(source.getUniqueId())
-                && (souls.graceTicks(target) > 0 || souls.graceTicks(source.getUniqueId()) > 0);
+                && (souls.teams.allied(source.getUniqueId(), target)
+                || souls.graceTicks(target) > 0 || souls.graceTicks(source.getUniqueId()) > 0);
     }
 
     private boolean blocked(Player source, Entity entity) {
@@ -135,8 +136,6 @@ final class RespawnProtection implements Listener {
         if (safe > 0) bar = bar.append(divider).append(Component.text("INVINCIBLE " + safe + "s", NamedTextColor.GRAY));
         if (peaceful > 0) bar = bar.append(divider).append(Component.text(
                 "PACIFIED " + CombatTags.clock(peaceful), NamedTextColor.GRAY));
-        souls.suffix(player, grace > 0 ? Component.text(" NO-PVP", NamedTextColor.RED)
-                : peaceful > 0 ? Component.text(" PACIFIED", NamedTextColor.GRAY) : Component.empty());
         return bar;
     }
 

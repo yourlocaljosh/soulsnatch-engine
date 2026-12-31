@@ -37,6 +37,11 @@ public final class SoulsnatchEngine extends JavaPlugin {
         getServer().getPluginManager().registerEvents(drillRecipe, this);
         Souls souls = new Souls(store, kits);
         ring = new RenionRing(this, souls);
+        getCommand("team").setExecutor(souls.teams);
+        souls.teams.onChange(() -> {
+            getServer().getOnlinePlayers().forEach(souls::syncTeam);
+            ring.refreshVisibility();
+        });
         getServer().getPluginManager().registerEvents(ring, this);
         HillProtection hillProtection = new HillProtection();
         getServer().getPluginManager().registerEvents(hillProtection, this);
