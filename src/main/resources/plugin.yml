@@ -58,7 +58,7 @@ commands:
     permission: soulsnatch.resetkitcooldown
   kit:
     description: List kits or claim a kit
-    usage: /kit [sotw|lock|farm|grind]
+    usage: /kit [sotw|lock|farm|grind|eotw]
   touls:
     description: Show the top ten soul balances
   gettouls:
