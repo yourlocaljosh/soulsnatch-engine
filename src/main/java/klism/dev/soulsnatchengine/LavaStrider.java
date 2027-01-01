@@ -59,11 +59,11 @@ final class LavaStrider implements Listener {
     }
 
     static Vector nextVelocity(Vector movement, double gravity, boolean shallow) {
-        // Steady speed = acceleration / (1 - drag). Reduce the lost fraction by 1/1.25
-        // instead of multiplying the player's already boosted velocity every tick.
-        double verticalDrag = shallow ? 0.8 : 0.5;
+        // Halve the fraction lost to drag to double steady speed in every direction.
+        double horizontalDrag = 0.75;
+        double verticalDrag = shallow ? 0.9 : horizontalDrag;
         double fall = gravity * (shallow ? 0.25 + 1.0 / 16 : 0.25);
-        double y = movement.getY() * (1 - (1 - verticalDrag) / 1.25) - fall;
-        return movement.multiply(0.6).setY(y);
+        double y = movement.getY() * verticalDrag - fall;
+        return movement.multiply(horizontalDrag).setY(y);
     }
 }

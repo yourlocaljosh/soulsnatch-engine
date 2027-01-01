@@ -61,8 +61,7 @@ final class RulerOfTheHill implements TabExecutor, Listener {
         file = new File(plugin.getDataFolder(), "koth.yml");
         var config = YamlConfiguration.loadConfiguration(file);
         for (int i = 0; i < points.length; i++) points[i] = config.getLocation("points." + i);
-        area = HillArea.from(points);
-        protection.area = area;
+        refreshArea();
         running = area != null && config.getBoolean("running");
         if (running) {
             var saved = config.getConfigurationSection("bans");
@@ -129,6 +128,11 @@ final class RulerOfTheHill implements TabExecutor, Listener {
         return true;
     }
 
+    private void refreshArea() {
+        area = HillArea.from(points);
+        protection.area = area;
+    }
+
     private void setup(Player player, int index) {
         int reach = (int) Math.ceil(player.getAttribute(Attribute.BLOCK_INTERACTION_RANGE).getValue());
         var target = player.getTargetBlockExact(reach);
@@ -143,10 +147,9 @@ final class RulerOfTheHill implements TabExecutor, Listener {
             player.sendMessage("Could not save the hill. Check the server log.");
             return;
         }
-        area = HillArea.from(points);
-        protection.area = area;
+        refreshArea();
         player.sendMessage("Hill point " + index + " set at " + target.getX() + ", " + target.getY() + ", " + target.getZ()
-                + (area == null ? "." : ". Hill ready."));
+                + (area == null ? ". Hill not ready. Set corners 1-4 around center 0 in the same world." : ". Hill ready."));
     }
 
     @Override
