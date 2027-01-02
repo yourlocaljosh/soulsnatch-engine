@@ -55,6 +55,14 @@ final class PearlLimit implements Listener {
         }
     }
 
+    void creditKill(UUID id) {
+        Usage usage = players.get(id);
+        if (usage == null || usage.used == 0) return;
+        usage.used = Math.max(0, usage.used - 4);
+        Player player = Bukkit.getPlayer(id);
+        if (player != null) tags.show(player);
+    }
+
     void enterCombat(UUID id) {
         Usage usage = players.get(id);
         if (usage != null) usage.recovery = RECOVERY;

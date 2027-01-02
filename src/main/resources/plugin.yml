@@ -52,6 +52,10 @@ commands:
     description: Set or adjust a player's soul balance
     usage: /modifysouls <set|add> <player> <amount>
     permission: soulsnatch.modifysouls
+  resetkitcharges:
+    description: Restore all three EOTW kit charges
+    usage: /resetkitcharges [player]
+    permission: soulsnatch.resetkitcooldown
   resetkitcooldown:
     description: Reset all kit cooldowns for a player
     usage: /resetkitcooldown <player>

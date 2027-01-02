@@ -80,10 +80,9 @@ final class Souls implements Listener, CommandExecutor {
             return fresh;
         });
         a.name = player.getName();
-        if (a.resetKits) {
-            kits.reset(player);
-            a.resetKits = false;
-        }
+        if (a.resetKits == Account.RESET_ALL) kits.reset(player);
+        else if (a.resetKits == Account.RESET_CHARGES) kits.resetCharges(player);
+        a.resetKits = 0;
         store.save(List.of(a), null);
         player.setScoreboard(board);
         player.getAttribute(Attribute.BELOW_NAME_DISTANCE).setBaseValue(TAG_DISTANCE);
@@ -327,6 +326,7 @@ final class Souls implements Listener, CommandExecutor {
         SoulStore.Cooldown cooldown = repeat ? null :
                 new SoulStore.Cooldown(winner.id, victim.id, now + 1_800_000L);
         winner.kills++;
+        tags.pearls.creditKill(winner.id);
         int loss = Math.ceilDiv(victim.souls, 2);
         boolean snatch = !repeat && loss > 0 && topThree().contains(victim);
         int gain = repeat ? 0 : loss;
@@ -510,9 +510,10 @@ final class Souls implements Listener, CommandExecutor {
                 }
                 return true;
             }
-            case "removepacified", "removeinvincibility", "modifysouls", "resetkitcooldown" -> {
+            case "removepacified", "removeinvincibility", "modifysouls", "resetkitcooldown", "resetkitcharges" -> {
+                boolean charges = command.getName().equals("resetkitcharges");
                 boolean clear = command.getName().startsWith("remove");
-                if (clear && args.length == 0 && sender instanceof Player self) args = new String[]{self.getName()};
+                if ((clear || charges) && args.length == 0 && sender instanceof Player self) args = new String[]{self.getName()};
                 boolean modify = command.getName().equals("modifysouls");
                 if (args.length != (modify ? 3 : 1)) return false;
                 String name = args[modify ? 1 : 0];
@@ -538,10 +539,15 @@ final class Souls implements Listener, CommandExecutor {
                     return true;
                 }
                 if (!modify) {
-                    account.resetKits = online == null;
-                    if (online != null) kits.reset(online);
+                    if (online != null) {
+                        if (charges) kits.resetCharges(online);
+                        else kits.reset(online);
+                    } else if (account.resetKits != Account.RESET_ALL) {
+                        account.resetKits = charges ? Account.RESET_CHARGES : Account.RESET_ALL;
+                    }
                     store.save(List.of(account), null);
-                    sender.sendMessage(text("Kit cooldowns " + (online == null ? "will reset on login for " : "reset for ")
+                    sender.sendMessage(text((charges ? "EOTW charges " : "Kit cooldowns ")
+                            + (online == null ? "will reset on login for " : "reset for ")
                             + account.name + ".", GREEN));
                     return true;
                 }

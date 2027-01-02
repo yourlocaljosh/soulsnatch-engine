@@ -12,8 +12,8 @@ import static net.kyori.adventure.text.Component.text;
 final class HillCapture {
     static final Component TITLE = title("RULER OF THE HILL");
     static final Component NAME = title("Ruler of the Hill");
-    private static final int DURATION = 10 * 60;
-    private static final int[] WARNINGS = {DURATION, 300, 60, 30, 10, 5, 4, 3, 2, 1};
+    private static final int DURATION = 5 * 60;
+    private static final int[] WARNINGS = {DURATION, 60, 30, 10, 5, 4, 3, 2, 1};
     private final UUID owner;
     private final String name;
     private final long started;

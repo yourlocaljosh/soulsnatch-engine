@@ -189,7 +189,6 @@ final class LogoutBodies implements Listener {
                 body.zombie.customName());
         results.set("messages." + body.owner,
                 net.kyori.adventure.text.serializer.gson.GsonComponentSerializer.gson().serialize(announcement));
-        plugin.hillBodyDeath(body.owner, body.zombie.getLocation());
         finish(body, 0);
         Announcements.broadcast(announcement);
         Artifacts.announceDrops(event.getDrops());

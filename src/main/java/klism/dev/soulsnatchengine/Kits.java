@@ -1,6 +1,7 @@
 package klism.dev.soulsnatchengine;
 
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Supplier;
@@ -15,6 +16,7 @@ import org.bukkit.enchantments.Enchantment;
 import org.bukkit.entity.Player;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.persistence.PersistentDataType;
+import org.bukkit.potion.PotionType;
 
 import static net.kyori.adventure.text.Component.text;
 import static net.kyori.adventure.text.format.NamedTextColor.*;
@@ -63,7 +65,14 @@ final class Kits implements TabExecutor {
     }
 
     void reset(Player player) {
-        for (Kit kit : kits) player.getPersistentDataContainer().remove(kit.key());
+        for (Kit kit : kits) {
+            if (kit != eotw) player.getPersistentDataContainer().remove(kit.key());
+        }
+        resetCharges(player);
+    }
+
+    void resetCharges(Player player) {
+        player.getPersistentDataContainer().remove(eotw.key());
         player.getPersistentDataContainer().remove(eotwCharges);
     }
 
@@ -83,6 +92,8 @@ final class Kits implements TabExecutor {
         ItemStack armor = eotwItem(material, 1, name);
         armor.addEnchantment(Enchantment.PROTECTION, 3);
         armor.addEnchantment(Enchantment.UNBREAKING, 3);
+        if (material == Material.DIAMOND_HELMET) armor.addEnchantment(Enchantment.AQUA_AFFINITY, 1);
+        if (material == Material.DIAMOND_BOOTS) armor.addEnchantment(Enchantment.DEPTH_STRIDER, 3);
         return armor;
     }
 
@@ -93,17 +104,29 @@ final class Kits implements TabExecutor {
         sword.addEnchantment(Enchantment.SHARPNESS, 5);
         axe.addEnchantment(Enchantment.SHARPNESS, 5);
         shield.addEnchantment(Enchantment.UNBREAKING, 3);
-        return new ItemStack[]{sword, axe,
+        ItemStack pick = eotwItem(Material.DIAMOND_PICKAXE, 1, "Pickaxe");
+        pick.addEnchantment(Enchantment.EFFICIENCY, 5);
+        pick.addEnchantment(Enchantment.SILK_TOUCH, 1);
+        pick.addEnchantment(Enchantment.UNBREAKING, 3);
+        pick.addEnchantment(Enchantment.MENDING, 1);
+        var items = new ArrayList<>(List.of(sword, axe,
                 eotwArmor(Material.DIAMOND_HELMET, "Helmet"),
                 eotwArmor(Material.DIAMOND_CHESTPLATE, "Chestplate"),
                 eotwArmor(Material.DIAMOND_LEGGINGS, "Leggings"),
                 eotwArmor(Material.DIAMOND_BOOTS, "Boots"), shield,
-                eotwItem(Material.GOLDEN_APPLE, 32, "Apples"),
+                ItemStack.of(Material.GOLDEN_APPLE, 32),
                 eotwItem(Material.GOLDEN_CARROT, 32, "Carrots"),
-                eotwItem(Material.ENDER_PEARL, 8, "Pearls"),
+                ItemStack.of(Material.ENDER_PEARL, 8),
                 eotwItem(Material.WATER_BUCKET, 1, "Bucket"),
-                eotwItem(Material.COBWEB, 16, "Cobwebs"),
-                eotwItem(Material.NETHERITE_SCRAP, 1, "Scrap")};
+                ItemStack.of(Material.COBWEB, 16),
+                eotwItem(Material.NETHERITE_SCRAP, 1, "Scrap"),
+                pick, ItemStack.of(Material.ENDER_CHEST)));
+        for (PotionType type : List.of(PotionType.FIRE_RESISTANCE, PotionType.STRONG_SWIFTNESS,
+                PotionType.STRONG_STRENGTH)) {
+            ItemStack potion = ExtendedPotions.extended(Material.SPLASH_POTION, type);
+            for (int i = 0; i < 3; i++) items.add(potion.clone());
+        }
+        return items.toArray(ItemStack[]::new);
     }
 
     private static ItemStack[] sotw() {

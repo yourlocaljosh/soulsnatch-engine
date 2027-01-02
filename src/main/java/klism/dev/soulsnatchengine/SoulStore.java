@@ -11,7 +11,10 @@ final class SoulStore implements AutoCloseable {
         int souls = 10, kills, deaths, daily;
         long gained, lost, decayed;
         int pacifiedTicks, invincibleTicks, graceTicks, regenTicks;
-        boolean rewardDue, resetKits;
+        boolean rewardDue;
+        // Preserve existing SQLite values 0 (none) and 1 (all kits).
+        static final int RESET_ALL = 1, RESET_CHARGES = 2;
+        int resetKits;
 
         Account(UUID id, String name) {
             this.id = id;
@@ -282,7 +285,7 @@ final class SoulStore implements AutoCloseable {
                     a.graceTicks = rows.getInt("graceTicks");
                     a.invincibleTicks = rows.getInt("invincibleTicks");
                     a.regenTicks = rows.getInt("regenTicks");
-                    a.resetKits = rows.getBoolean("resetKits");
+                    a.resetKits = rows.getInt("resetKits");
                     a.rewardDue = rows.getBoolean("rewardDue");
                     players.put(a.id, a);
                 }
@@ -360,7 +363,7 @@ final class SoulStore implements AutoCloseable {
                     update.setInt(9, a.pacifiedTicks);
                     update.setBoolean(10, a.rewardDue);
                     update.setInt(11, a.regenTicks);
-                    update.setBoolean(12, a.resetKits);
+                    update.setInt(12, a.resetKits);
                     update.setInt(13, a.invincibleTicks);
                     update.setInt(14, a.graceTicks);
                     update.setLong(15, a.decayed);

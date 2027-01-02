@@ -2,7 +2,6 @@ package klism.dev.soulsnatchengine;
 
 import java.io.File;
 import java.io.IOException;
-import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -21,7 +20,6 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.PlayerDeathEvent;
-import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
@@ -30,16 +28,11 @@ import static klism.dev.soulsnatchengine.HillCapture.TITLE;
 import static net.kyori.adventure.text.Component.text;
 import static net.kyori.adventure.text.format.NamedTextColor.DARK_RED;
 import static net.kyori.adventure.text.format.NamedTextColor.GRAY;
-import static net.kyori.adventure.text.format.NamedTextColor.GREEN;
 
 final class RulerOfTheHill implements TabExecutor, Listener {
     private static final String ADMIN = "soulsnatch.koth";
     private static final Component IDLE = text("No ongoing ", GRAY).append(HillCapture.NAME).append(text(" event!", GRAY));
     private static final Component UNCLAIMED = Component.empty().append(TITLE).append(text(" is currently unclaimed!", GRAY));
-    private static final Component BANNED = text("You have been banned from re-entering the HILL for 10 minutes", DARK_RED);
-    private static final Component ALLOWED = text("You can now re-enter the HILL", GREEN);
-    private final HashMap<UUID, Long> bans = new HashMap<>();
-    private final LogoutBodies bodies;
     private final Souls souls;
     private final CombatTags tags;
     private final File file;
@@ -53,8 +46,7 @@ final class RulerOfTheHill implements TabExecutor, Listener {
     private final HillOutline outline = new HillOutline();
     private final HillProtection protection;
 
-    RulerOfTheHill(SoulsnatchEngine plugin, Souls souls, CombatTags tags, HillProtection protection, LogoutBodies bodies) {
-        this.bodies = bodies;
+    RulerOfTheHill(SoulsnatchEngine plugin, Souls souls, CombatTags tags, HillProtection protection) {
         this.protection = protection;
         this.souls = souls;
         this.tags = tags;
@@ -63,13 +55,7 @@ final class RulerOfTheHill implements TabExecutor, Listener {
         for (int i = 0; i < points.length; i++) points[i] = config.getLocation("points." + i);
         refreshArea();
         running = area != null && config.getBoolean("running");
-        if (running) {
-            var saved = config.getConfigurationSection("bans");
-            if (saved != null) {
-                for (String key : saved.getKeys(false)) bans.put(UUID.fromString(key), saved.getLong(key));
-            }
-            outline.show(area);
-        }
+        if (running) outline.show(area);
         Bukkit.getPluginManager().registerEvents(outline, plugin);
     }
 
@@ -77,7 +63,6 @@ final class RulerOfTheHill implements TabExecutor, Listener {
         var config = new YamlConfiguration();
         for (int i = 0; i < points.length; i++) config.set("points." + i, points[i]);
         config.set("running", active);
-        if (active) bans.forEach((id, until) -> config.set("bans." + id, until));
         try {
             config.save(file);
             return true;
@@ -182,7 +167,7 @@ final class RulerOfTheHill implements TabExecutor, Listener {
         Player player = event.getPlayer();
         leave(player.getUniqueId());
         player.sendMessage(text("You have exited the RULER OF THE HILL cap.",
-                net.kyori.adventure.text.format.NamedTextColor.DARK_RED));
+                DARK_RED));
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
@@ -199,53 +184,6 @@ final class RulerOfTheHill implements TabExecutor, Listener {
     public void death(PlayerDeathEvent event) {
         Player player = event.getPlayer();
         leave(player.getUniqueId());
-        if (!bodies.replayingDeath(player)) recordDeath(player.getUniqueId(), player.getLocation());
-    }
-
-    void recordDeath(UUID id, Location at) {
-        if (!running || !area.within(at, 32)) return;
-        bans.put(id, System.currentTimeMillis() + 600_000L);
-        save(true);
-        Player player = Bukkit.getPlayer(id);
-        if (player != null) player.sendMessage(BANNED);
-    }
-
-    private boolean banned(Player player) {
-        UUID id = player.getUniqueId();
-        Long until = bans.get(id);
-        if (until == null) return false;
-        if (System.currentTimeMillis() < until) return true;
-        bans.remove(id);
-        save(true);
-        player.sendMessage(ALLOWED);
-        return false;
-    }
-
-    @EventHandler
-    public void join(PlayerJoinEvent event) {
-        if (running && banned(event.getPlayer())) event.getPlayer().sendMessage(BANNED);
-    }
-
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void restrictMove(PlayerMoveEvent event) {
-        if (running && event.hasChangedPosition() && banned(event.getPlayer())
-                && area.within(event.getTo(), 16) && !area.within(event.getFrom(), 16)) event.setCancelled(true);
-    }
-
-    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
-    public void restrictTeleport(PlayerTeleportEvent event) {
-        if (running && banned(event.getPlayer()) && area.within(event.getTo(), 16)) event.setCancelled(true);
-    }
-
-    // Respawns, vehicles and login can bypass ordinary movement events.
-    private void relocate(Player player) {
-        Location outside = player.getWorld().getSpawnLocation();
-        if (area.within(outside, 16)) {
-            Location edge = area.center().clone().add(17, 0, 0);
-            outside = edge.getWorld().getHighestBlockAt(edge).getLocation().add(0.5, 1, 0.5);
-        }
-        player.leaveVehicle();
-        player.teleport(outside);
     }
 
     @EventHandler
@@ -259,7 +197,6 @@ final class RulerOfTheHill implements TabExecutor, Listener {
         capture = null;
         displayed = -1;
         entrants.clear();
-        bans.clear();
         for (Player player : Bukkit.getOnlinePlayers()) souls.showHill(player, false);
     }
 
@@ -269,11 +206,6 @@ final class RulerOfTheHill implements TabExecutor, Listener {
         for (Player player : Bukkit.getOnlinePlayers()) {
             Location at = player.getLocation();
             UUID id = player.getUniqueId();
-            if (banned(player) && area.within(at, 16)) {
-                leave(id);
-                if (!player.isDead()) relocate(player);
-                continue;
-            }
             souls.showHill(player, area.within(at, 128));
             if (!eligible(player, at)) leave(id);
             else if (!entrants.contains(id)) newcomers.add(id);

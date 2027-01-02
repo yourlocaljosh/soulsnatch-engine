@@ -30,17 +30,7 @@ final class ExtendedPotions {
                 var key = new NamespacedKey(plugin, ("extend_" + bottle + "_" + type).toLowerCase(Locale.ROOT));
                 ItemStack input = ItemStack.of(bottle);
                 input.editMeta(PotionMeta.class, meta -> meta.setBasePotionType(type));
-                ItemStack result = ItemStack.of(bottle);
-                var effect = type.getPotionEffects().getFirst();
-                int duration = switch (type) {
-                    case FIRE_RESISTANCE, LONG_FIRE_RESISTANCE -> FIRE_RESISTANCE_DURATION;
-                    default -> DURATION;
-                };
-                result.editMeta(PotionMeta.class, meta -> {
-                    // Use just the custom effect to avoid a second, shorter vanilla effect.
-                    meta.setCustomPotionName(type.getKey().getKey().replace("strong_", "").replace("long_", ""));
-                    meta.addCustomEffect(effect.withDuration(duration), true);
-                });
+                ItemStack result = extended(bottle, type);
                 add(key, input, Material.REDSTONE_BLOCK, result);
                 // Both vanilla fire resistance lengths produce the same extended potion.
                 if (bottle == Material.POTION && type != PotionType.LONG_FIRE_RESISTANCE) {
@@ -49,6 +39,21 @@ final class ExtendedPotions {
                 }
             }
         }
+    }
+
+    static ItemStack extended(Material bottle, PotionType type) {
+        ItemStack result = ItemStack.of(bottle);
+        var effect = type.getPotionEffects().getFirst();
+        int duration = switch (type) {
+            case FIRE_RESISTANCE, LONG_FIRE_RESISTANCE -> FIRE_RESISTANCE_DURATION;
+            default -> DURATION;
+        };
+        result.editMeta(PotionMeta.class, meta -> {
+            // Use just the custom effect to avoid a second, shorter vanilla effect.
+            meta.setCustomPotionName(type.getKey().getKey().replace("strong_", "").replace("long_", ""));
+            meta.addCustomEffect(effect.withDuration(duration), true);
+        });
+        return result;
     }
 
     static ItemStack weakness(Material bottle) {
